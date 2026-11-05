@@ -10,6 +10,15 @@ export const logCardio = mutation({
     zone: v.string(),
     notes: v.optional(v.string()),
     timestamp: v.optional(v.number()),
+    externalId: v.optional(v.string()),
+    source: v.optional(v.string()),
+    avgHeartRate: v.optional(v.number()),
+    maxHeartRate: v.optional(v.number()),
+    zone1Minutes: v.optional(v.number()),
+    zone2Minutes: v.optional(v.number()),
+    zone3Minutes: v.optional(v.number()),
+    zone4Minutes: v.optional(v.number()),
+    zone5Minutes: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     return await ctx.db.insert("cardioSessions", {
@@ -20,6 +29,67 @@ export const logCardio = mutation({
       rpe: args.rpe,
       zone: args.zone,
       notes: args.notes,
+      externalId: args.externalId,
+      source: args.source,
+      avgHeartRate: args.avgHeartRate,
+      maxHeartRate: args.maxHeartRate,
+      zone1Minutes: args.zone1Minutes,
+      zone2Minutes: args.zone2Minutes,
+      zone3Minutes: args.zone3Minutes,
+      zone4Minutes: args.zone4Minutes,
+      zone5Minutes: args.zone5Minutes,
+    });
+  },
+});
+
+export const logCardioFromWebhook = mutation({
+  args: {
+    externalId: v.optional(v.string()),
+    source: v.optional(v.string()),
+    movementType: v.string(),
+    duration: v.number(),
+    distance: v.optional(v.number()),
+    rpe: v.optional(v.number()),
+    zone: v.string(),
+    notes: v.optional(v.string()),
+    timestamp: v.optional(v.number()),
+    avgHeartRate: v.optional(v.number()),
+    maxHeartRate: v.optional(v.number()),
+    zone1Minutes: v.optional(v.number()),
+    zone2Minutes: v.optional(v.number()),
+    zone3Minutes: v.optional(v.number()),
+    zone4Minutes: v.optional(v.number()),
+    zone5Minutes: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    if (args.externalId) {
+      const existing = await ctx.db
+        .query("cardioSessions")
+        .withIndex("by_externalId", (q) => q.eq("externalId", args.externalId))
+        .first();
+      if (existing) {
+        await ctx.db.patch(existing._id, { ...args });
+        return existing._id;
+      }
+    }
+
+    return await ctx.db.insert("cardioSessions", {
+      timestamp: args.timestamp ?? Date.now(),
+      movementType: args.movementType,
+      duration: args.duration,
+      distance: args.distance,
+      rpe: args.rpe,
+      zone: args.zone,
+      notes: args.notes,
+      externalId: args.externalId,
+      source: args.source ?? "make",
+      avgHeartRate: args.avgHeartRate,
+      maxHeartRate: args.maxHeartRate,
+      zone1Minutes: args.zone1Minutes,
+      zone2Minutes: args.zone2Minutes,
+      zone3Minutes: args.zone3Minutes,
+      zone4Minutes: args.zone4Minutes,
+      zone5Minutes: args.zone5Minutes,
     });
   },
 });
@@ -34,6 +104,13 @@ export const updateCardio = mutation({
     zone: v.string(),
     notes: v.optional(v.string()),
     timestamp: v.optional(v.number()),
+    avgHeartRate: v.optional(v.number()),
+    maxHeartRate: v.optional(v.number()),
+    zone1Minutes: v.optional(v.number()),
+    zone2Minutes: v.optional(v.number()),
+    zone3Minutes: v.optional(v.number()),
+    zone4Minutes: v.optional(v.number()),
+    zone5Minutes: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const { id, ...updates } = args;
@@ -59,10 +136,8 @@ export const getThisWeeksCardio = query({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
-    
-    // 👇 Monday-Start Logic
     const day = new Date().getDay();
-    const diff = day === 0 ? 6 : day - 1; // If Sunday (0), go back 6 days. Otherwise go back (day - 1) days.
+    const diff = day === 0 ? 6 : day - 1;
     const startOfWeek = now - (diff * 86400000);
     const monday = new Date(startOfWeek);
     monday.setHours(0, 0, 0, 0);

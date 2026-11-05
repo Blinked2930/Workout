@@ -15,6 +15,7 @@ import type * as crons from "../crons.js";
 import type * as demo from "../demo.js";
 import type * as exercises from "../exercises.js";
 import type * as files from "../files.js";
+import type * as http from "../http.js";
 import type * as lifts from "../lifts.js";
 import type * as migrate from "../migrate.js";
 import type * as seed from "../seed.js";
@@ -36,6 +37,7 @@ declare const fullApi: ApiFromModules<{
   demo: typeof demo;
   exercises: typeof exercises;
   files: typeof files;
+  http: typeof http;
   lifts: typeof lifts;
   migrate: typeof migrate;
   seed: typeof seed;
