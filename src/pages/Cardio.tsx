@@ -34,11 +34,11 @@ const MOVEMENT_TYPES = [
 ];
 
 const ZONES = [
-  { value: 'Zone 1', emoji: '🩶', desc: 'Recovery · Easy effort', color: '#8e8e93' },
-  { value: 'Zone 2', emoji: '💚', desc: 'Aerobic · Conversational pace', color: '#00e096' },
-  { value: 'Zone 3', emoji: '💛', desc: 'Tempo · Moderate effort', color: '#ffb800' },
-  { value: 'Zone 4', emoji: '🧡', desc: 'Threshold · Hard effort', color: '#ff7b00' },
-  { value: 'Zone 5', emoji: '🔴', desc: 'Anaerobic · Maximum effort', color: '#ff4d6d' },
+  { value: 'Zone 1', emoji: '🩶', desc: 'Recovery', color: '#8e8e93' },
+  { value: 'Zone 2', emoji: '💚', desc: 'Aerobic Base', color: '#00e096' },
+  { value: 'Zone 3', emoji: '💛', desc: 'Tempo / Steady', color: '#ffb800' },
+  { value: 'Zone 4', emoji: '🧡', desc: 'Threshold', color: '#ff7b00' },
+  { value: 'Zone 5', emoji: '🔴', desc: 'Anaerobic Peak', color: '#ff4d6d' },
 ];
 
 const emptyForm = () => ({
@@ -181,49 +181,30 @@ function CardioForm({
   );
 }
 
-function GoalEditDialog({ open, zoneGoals, onClose, onSave }: {
-  open: boolean; 
-  zoneGoals: Record<string, number>;
+function GoalEditDialog({ open, zone23Goal, zone45Goal, onClose, onSave }: {
+  open: boolean;
+  zone23Goal: number;
+  zone45Goal: number;
   onClose: () => void;
-  onSave: (goals: Record<string, number>) => void;
+  onSave: (z23: number, z45: number) => void;
 }) {
-  const [goals, setGoals] = useState<Record<string, string>>({
-    'Zone 1': (zoneGoals['Zone 1'] || 30).toString(),
-    'Zone 2': (zoneGoals['Zone 2'] || 150).toString(),
-    'Zone 3': (zoneGoals['Zone 3'] || 45).toString(),
-    'Zone 4': (zoneGoals['Zone 4'] || 30).toString(),
-    'Zone 5': (zoneGoals['Zone 5'] || 15).toString(),
-  });
+  const [z23, setZ23] = useState(zone23Goal.toString());
+  const [z45, setZ45] = useState(zone45Goal.toString());
+  React.useEffect(() => { setZ23(zone23Goal.toString()); setZ45(zone45Goal.toString()); }, [zone23Goal, zone45Goal]);
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
       <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Typography sx={{ fontWeight: 800 }}>Edit 5-Zone Weekly Goals</Typography>
+        <Typography sx={{ fontWeight: 800 }}>Edit Combined Weekly Goals</Typography>
         <IconButton size="small" onClick={onClose}><CloseIcon /></IconButton>
       </DialogTitle>
-      <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, pt: 1 }}>
-        {ZONES.map(z => (
-          <TextField
-            key={z.value}
-            sx={{ mt: 1 }}
-            label={`${z.emoji} ${z.value} goal (min/week)`}
-            type="number" size="small" fullWidth
-            value={goals[z.value] || '0'}
-            onChange={e => setGoals({ ...goals, [z.value]: e.target.value })}
-          />
-        ))}
+      <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
+        <TextField sx={{ mt: 1 }} label="💚+💛 Aerobic Goal (Zone 2 + Zone 3 min/week)" type="number" size="small" fullWidth value={z23} onChange={e => setZ23(e.target.value)} />
+        <TextField sx={{ mt: 1 }} label="🧡+🔴 High Intensity Goal (Zone 4 + Zone 5 min/week)" type="number" size="small" fullWidth value={z45} onChange={e => setZ45(e.target.value)} />
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 3 }}>
         <Button onClick={onClose} sx={{ color: 'text.secondary' }}>Cancel</Button>
-        <Button 
-          variant="contained" 
-          onClick={() => {
-            const parsed: Record<string, number> = {};
-            Object.entries(goals).forEach(([k, v]) => parsed[k] = parseInt(v) || 0);
-            onSave(parsed);
-          }} 
-          sx={{ flex: 1 }}
-        >
+        <Button variant="contained" onClick={() => onSave(parseInt(z23) || 0, parseInt(z45) || 0)} sx={{ flex: 1 }}>
           Save Goals ✅
         </Button>
       </DialogActions>
@@ -237,13 +218,8 @@ export default function Cardio() {
   const [editGoalsOpen, setEditGoalsOpen] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm());
-  const [zoneGoals, setZoneGoals] = useState<Record<string, number>>({
-    'Zone 1': 30,
-    'Zone 2': 150,
-    'Zone 3': 45,
-    'Zone 4': 30,
-    'Zone 5': 15,
-  });
+  const [zone23Goal, setZone23Goal] = useState(150); // Zone 2 + Zone 3 combined
+  const [zone45Goal, setZone45Goal] = useState(45);  // Zone 4 + Zone 5 combined
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -253,7 +229,7 @@ export default function Cardio() {
   const updateCardio = useMutation(api.cardio.updateCardio);
   const deleteCardio = useMutation(api.cardio.deleteCardio);
 
-  // Calculate actual minutes across all 5 zones (including legacy Anaerobic -> Zone 5 mapping)
+  // Minutes breakdown across all 5 zones
   const zoneMinutes: Record<string, number> = {
     'Zone 1': 0, 'Zone 2': 0, 'Zone 3': 0, 'Zone 4': 0, 'Zone 5': 0,
   };
@@ -267,6 +243,14 @@ export default function Cardio() {
       zoneMinutes['Zone 2'] += s.duration;
     }
   });
+
+  const z2Mins = zoneMinutes['Zone 2'];
+  const z3Mins = zoneMinutes['Zone 3'];
+  const totalZ23 = z2Mins + z3Mins;
+
+  const z4Mins = zoneMinutes['Zone 4'];
+  const z5Mins = zoneMinutes['Zone 5'];
+  const totalZ45 = z4Mins + z5Mins;
 
   const handleOpen = () => { setForm(emptyForm()); setOpen(true); };
 
@@ -356,44 +340,116 @@ export default function Cardio() {
         Log Cardio
       </Button>
 
-      {/* 5-Zone Weekly goals */}
+      {/* COMBINED GOALS SECTION */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
         <Typography sx={{ fontSize: '0.72rem', fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-          5-Zone Weekly Goals
+          Combined Weekly Goals
         </Typography>
-        <IconButton size="small" onClick={() => setEditGoalsOpen(true)} sx={{ opacity: 0.5, '&:hover': { opacity: 1, color: '#00d4ff' } }}>
+        <IconButton size="small" onClick={() => setEditGoalsOpen(true)} sx={{ opacity: 0.6, '&:hover': { opacity: 1, color: '#00d4ff' } }}>
           <EditIcon sx={{ fontSize: '0.9rem' }} />
         </IconButton>
       </Box>
 
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(5, 1fr)' }, gap: 1.5, mb: 4 }}>
-        {ZONES.map(({ value, emoji, color }) => {
-          const minutes = zoneMinutes[value] || 0;
-          const goal = zoneGoals[value] || 0;
-          const pct = goal > 0 ? Math.min((minutes / goal) * 100, 100) : 0;
-          return (
-            <Paper key={value} sx={{ p: 1.5, borderRadius: 3 }}>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
-                <Typography sx={{ fontSize: '0.85rem' }}>{emoji}</Typography>
-                <Typography sx={{ fontWeight: 800, fontSize: '0.75rem', color }}>
-                  {minutes}m <Box component="span" sx={{ fontSize: '0.65rem', color: 'text.secondary' }}>/ {goal}m</Box>
-                </Typography>
-              </Box>
-              <Typography sx={{ fontWeight: 700, fontSize: '0.75rem', color, mb: 0.5 }}>{value}</Typography>
-              <LinearProgress
-                variant="determinate" value={pct}
-                sx={{
-                  height: 6, borderRadius: 3,
-                  bgcolor: 'rgba(255,255,255,0.06)',
-                  '& .MuiLinearProgress-bar': { borderRadius: 3, backgroundColor: color },
-                }}
-              />
-            </Paper>
-          );
-        })}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2, mb: 4 }}>
+        {/* Aerobic Base (Z2 + Z3) */}
+        <Paper sx={{ p: 2.5, borderRadius: 3.5, border: '1px solid rgba(0, 224, 150, 0.2)' }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Typography sx={{ fontSize: '1.2rem' }}>💚💛</Typography>
+              <Typography sx={{ fontWeight: 800, fontSize: '0.95rem' }}>Aerobic Base (Z2 + Z3)</Typography>
+            </Box>
+            <Typography sx={{ fontWeight: 800, fontSize: '1.05rem', color: '#00e096' }}>
+              {totalZ23} <Box component="span" sx={{ fontSize: '0.75rem', color: 'text.secondary', fontWeight: 400 }}>/ {zone23Goal} min</Box>
+            </Typography>
+          </Box>
+
+          {/* Dual Segment Stacked Progress Bar */}
+          <Box sx={{ position: 'relative', height: 10, borderRadius: 5, bgcolor: 'rgba(255,255,255,0.06)', overflow: 'hidden', mb: 1.5 }}>
+            <Box
+              sx={{
+                position: 'absolute', left: 0, top: 0, bottom: 0,
+                width: `${zone23Goal > 0 ? Math.min((z2Mins / zone23Goal) * 100, 100) : 0}%`,
+                bgcolor: '#00e096', transition: 'width 0.4s ease',
+              }}
+            />
+            <Box
+              sx={{
+                position: 'absolute', top: 0, bottom: 0,
+                left: `${zone23Goal > 0 ? Math.min((z2Mins / zone23Goal) * 100, 100) : 0}%`,
+                width: `${zone23Goal > 0 ? Math.min((z3Mins / zone23Goal) * 100, 100 - Math.min((z2Mins / zone23Goal) * 100, 100)) : 0}%`,
+                bgcolor: '#ffb800', transition: 'all 0.4s ease',
+              }}
+            />
+          </Box>
+
+          <Box sx={{ display: 'flex', justify: 'space-between', pt: 0.5 }}>
+            <Typography sx={{ fontSize: '0.75rem', color: '#00e096', fontWeight: 700 }}>
+              ● Zone 2: <strong>{z2Mins}m</strong>
+            </Typography>
+            <Typography sx={{ fontSize: '0.75rem', color: '#ffb800', fontWeight: 700 }}>
+              ● Zone 3: <strong>{z3Mins}m</strong>
+            </Typography>
+          </Box>
+        </Paper>
+
+        {/* High Intensity (Z4 + Z5) */}
+        <Paper sx={{ p: 2.5, borderRadius: 3.5, border: '1px solid rgba(255, 77, 109, 0.2)' }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Typography sx={{ fontSize: '1.2rem' }}>🧡🔴</Typography>
+              <Typography sx={{ fontWeight: 800, fontSize: '0.95rem' }}>High Intensity (Z4 + Z5)</Typography>
+            </Box>
+            <Typography sx={{ fontWeight: 800, fontSize: '1.05rem', color: '#ff4d6d' }}>
+              {totalZ45} <Box component="span" sx={{ fontSize: '0.75rem', color: 'text.secondary', fontWeight: 400 }}>/ {zone45Goal} min</Box>
+            </Typography>
+          </Box>
+
+          {/* Dual Segment Stacked Progress Bar */}
+          <Box sx={{ position: 'relative', height: 10, borderRadius: 5, bgcolor: 'rgba(255,255,255,0.06)', overflow: 'hidden', mb: 1.5 }}>
+            <Box
+              sx={{
+                position: 'absolute', left: 0, top: 0, bottom: 0,
+                width: `${zone45Goal > 0 ? Math.min((z4Mins / zone45Goal) * 100, 100) : 0}%`,
+                bgcolor: '#ff7b00', transition: 'width 0.4s ease',
+              }}
+            />
+            <Box
+              sx={{
+                position: 'absolute', top: 0, bottom: 0,
+                left: `${zone45Goal > 0 ? Math.min((z4Mins / zone45Goal) * 100, 100) : 0}%`,
+                width: `${zone45Goal > 0 ? Math.min((z5Mins / zone45Goal) * 100, 100 - Math.min((z4Mins / zone45Goal) * 100, 100)) : 0}%`,
+                bgcolor: '#ff4d6d', transition: 'all 0.4s ease',
+              }}
+            />
+          </Box>
+
+          <Box sx={{ display: 'flex', justify: 'space-between', pt: 0.5 }}>
+            <Typography sx={{ fontSize: '0.75rem', color: '#ff7b00', fontWeight: 700 }}>
+              ● Zone 4: <strong>{z4Mins}m</strong>
+            </Typography>
+            <Typography sx={{ fontSize: '0.75rem', color: '#ff4d6d', fontWeight: 700 }}>
+              ● Zone 5: <strong>{z5Mins}m</strong>
+            </Typography>
+          </Box>
+        </Paper>
       </Box>
 
-      {/* Recent sessions */}
+      {/* INDIVIDUAL ZONES BREAKDOWN */}
+      <Typography sx={{ fontSize: '0.72rem', fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.1em', mb: 1.5 }}>
+        Individual Zone Breakdown
+      </Typography>
+
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 1, mb: 4 }}>
+        {ZONES.map(({ value, emoji, color }) => (
+          <Paper key={value} sx={{ p: 1.25, borderRadius: 2.5, textAlign: 'center', bgcolor: `${color}0D`, border: `1px solid ${color}33` }}>
+            <Typography sx={{ fontSize: '1.2rem', mb: 0.25 }}>{emoji}</Typography>
+            <Typography sx={{ fontWeight: 800, fontSize: '0.95rem', color }}>{zoneMinutes[value] || 0}m</Typography>
+            <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', fontWeight: 700 }}>{value}</Typography>
+          </Paper>
+        ))}
+      </Box>
+
+      {/* RECENT SESSIONS */}
       <Typography sx={{ fontSize: '0.72rem', fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.1em', mb: 1.5 }}>
         Recent Sessions
       </Typography>
@@ -496,9 +552,10 @@ export default function Cardio() {
 
       <GoalEditDialog
         open={editGoalsOpen}
-        zoneGoals={zoneGoals}
+        zone23Goal={zone23Goal}
+        zone45Goal={zone45Goal}
         onClose={() => setEditGoalsOpen(false)}
-        onSave={(newGoals) => { setZoneGoals(newGoals); setEditGoalsOpen(false); }}
+        onSave={(z23, z45) => { setZone23Goal(z23); setZone45Goal(z45); setEditGoalsOpen(false); }}
       />
 
       <Dialog open={!!deleteConfirmId} onClose={() => setDeleteConfirmId(null)} maxWidth="xs">
