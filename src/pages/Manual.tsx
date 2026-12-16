@@ -127,14 +127,15 @@ export default function Manual() {
   const [logModalOpen, setLogModalOpen] = useState(false);
   const [activeLoggingExercise, setActiveLoggingExercise] = useState<string>('');
 
-  const [ghostWeight, setGhostWeight] = useState<string | number>('');
-  const [ghostReps, setGhostReps] = useState<string | number>('');
+  const [ghostWeight, setGhostWeight] = useState<string>('');
+  const [ghostReps, setGhostReps] = useState<string>('');
+  const [ghostSets, setGhostSets] = useState<string>('');
 
   const [logCategory, setLogCategory] = useState('Custom');
   const [logEquipment, setLogEquipment] = useState('Barbell');
-  const [logWeight, setLogWeight] = useState<string | number>('');
-  const [logReps, setLogReps] = useState<string | number>('');
-  const [logSets, setLogSets] = useState<string | number>('');
+  const [logWeight, setLogWeight] = useState<string>('');
+  const [logReps, setLogReps] = useState<string>('');
+  const [logSets, setLogSets] = useState<string>('');
   const [logNotes, setLogNotes] = useState<string>('');
   const [logTimestamp, setLogTimestamp] = useState<number>(Date.now());
   const [isSavingLog, setIsSavingLog] = useState(false);
@@ -155,6 +156,29 @@ export default function Manual() {
     return inferEquipmentFromName(exerciseName);
   };
 
+  const getLastLiftForEquipment = (exerciseName: string, equipment: string) => {
+    const targetName = exerciseName.trim().toLowerCase();
+    return allLiftsDB
+      .filter(
+        l =>
+          String(l?.exerciseName || '').trim().toLowerCase() === targetName &&
+          normalizeEquipment(l.equipmentType, exerciseName) === equipment
+      )
+      .sort((a, b) => b.timestamp - a.timestamp)[0];
+  };
+
+  const applyGhostValuesForLift = (lastLift: any) => {
+    if (!lastLift) {
+      setGhostWeight('');
+      setGhostReps('');
+      setGhostSets('');
+      return;
+    }
+    setGhostWeight(lastLift.weight > 0 ? String(toDisplay(lastLift.weight)) : '');
+    setGhostReps(lastLift.reps ? String(lastLift.reps) : '');
+    setGhostSets(lastLift.sets ? String(lastLift.sets) : '');
+  };
+
   useEffect(() => { localStorage.setItem('manual_phase', phase); }, [phase]);
   useEffect(() => { localStorage.setItem('manual_selected', JSON.stringify(selectedExercisesList)); }, [selectedExercisesList]);
   useEffect(() => { localStorage.setItem('manual_setup_equipment', JSON.stringify(setupEquipment)); }, [setupEquipment]);
@@ -165,7 +189,6 @@ export default function Manual() {
     else localStorage.removeItem('manual_workout');
   }, [workoutData]);
 
-  // Backfill last-used equipment for selected exercises once lift history loads
   useEffect(() => {
     if (allLiftsDB.length === 0 || selectedExercisesList.length === 0) return;
     setSetupEquipment(prev => {
@@ -180,6 +203,12 @@ export default function Manual() {
       return changed ? next : prev;
     });
   }, [allLiftsDB, selectedExercisesList]);
+
+  useEffect(() => {
+    if (!logModalOpen || !activeLoggingExercise) return;
+    const lastLift = getLastLiftForEquipment(activeLoggingExercise, logEquipment);
+    applyGhostValuesForLift(lastLift);
+  }, [logModalOpen, activeLoggingExercise, logEquipment, allLiftsDB]);
 
   const categories = useMemo(() => {
     if (!Array.isArray(exercisesDB)) return [];
@@ -252,7 +281,7 @@ export default function Manual() {
 
     const mainBlock = selectedExercisesList.map(name => ({
       name,
-      equipment: setupEquipment[name] || getLastEquipmentForExercise(name),
+      equipment: getLastEquipmentForExercise(name) || setupEquipment[name],
       notes: ''
     }));
 
@@ -276,11 +305,14 @@ export default function Manual() {
 
   const handleSwapExercise = (newName: string) => {
     if (!workoutData || swapTargetIndex === null) return;
-    const newWorkout = { ...workoutData };
-    newWorkout.mainBlock[swapTargetIndex].name = newName;
-    newWorkout.mainBlock[swapTargetIndex].equipment = getLastEquipmentForExercise(newName);
+    const nextBlock = [...workoutData.mainBlock];
+    nextBlock[swapTargetIndex] = {
+      ...nextBlock[swapTargetIndex],
+      name: newName,
+      equipment: getLastEquipmentForExercise(newName),
+    };
 
-    setWorkoutData(newWorkout);
+    setWorkoutData({ ...workoutData, mainBlock: nextBlock });
     setSwapTargetIndex(null);
     setSwapSearch('');
   };
@@ -288,7 +320,7 @@ export default function Manual() {
   const updateEquipment = (index: number, eq: string) => {
     if (!workoutData) return;
     const updated = [...workoutData.mainBlock];
-    updated[index].equipment = eq;
+    updated[index] = { ...updated[index], equipment: eq };
     setWorkoutData({ ...workoutData, mainBlock: updated });
   };
 
@@ -332,18 +364,17 @@ export default function Manual() {
   };
 
   const openLogger = (exerciseName: string, equipment: string) => {
+    const resolvedEq = equipment || getLastEquipmentForExercise(exerciseName);
     setActiveLoggingExercise(exerciseName);
     setLogTimestamp(Date.now());
-    const dbMatch = exercisesDB?.find(ex => String(ex?.name || '').trim().toLowerCase() === exerciseName.trim().toLowerCase());
-    const lastLift = allLiftsDB
-      .filter(l => String(l?.exerciseName || '').trim().toLowerCase() === exerciseName.trim().toLowerCase() && normalizeEquipment(l.equipmentType, exerciseName) === equipment)
-      .sort((a, b) => b.timestamp - a.timestamp)[0];
+    const dbMatch = exercisesDB?.find(
+      ex => String(ex?.name || '').trim().toLowerCase() === exerciseName.trim().toLowerCase()
+    );
+    const lastLift = getLastLiftForEquipment(exerciseName, resolvedEq);
 
     setLogCategory(dbMatch?.category || 'Custom');
-    setLogEquipment(equipment);
-
-    setGhostWeight(lastLift?.weight > 0 ? toDisplay(lastLift.weight) : '');
-    setGhostReps(lastLift?.reps || '');
+    setLogEquipment(resolvedEq);
+    applyGhostValuesForLift(lastLift);
 
     setLogWeight('');
     setLogReps('');
@@ -356,17 +387,32 @@ export default function Manual() {
   const handleSaveLogToDB = async () => {
     setIsSavingLog(true);
     try {
-      const finalWeight = logWeight !== '' ? parseFloat(String(logWeight)) : parseFloat(String(ghostWeight).replace(/[^\d.-]/g, ''));
-      const finalReps = logReps !== '' ? parseInt(String(logReps), 10) : parseInt(String(ghostReps).replace(/[^\d.-]/g, ''), 10);
-      const finalSets = logSets !== '' ? parseInt(String(logSets), 10) : 1;
+      const finalWeight =
+        logWeight.trim() !== ''
+          ? parseFloat(logWeight)
+          : ghostWeight.trim() !== ''
+            ? parseFloat(ghostWeight.replace(/[^\d.-]/g, ''))
+            : 0;
+      const finalReps =
+        logReps.trim() !== ''
+          ? parseInt(logReps, 10)
+          : ghostReps.trim() !== ''
+            ? parseInt(ghostReps.replace(/[^\d.-]/g, ''), 10)
+            : 0;
+      const finalSets =
+        logSets.trim() !== ''
+          ? parseInt(logSets, 10)
+          : ghostSets.trim() !== ''
+            ? parseInt(ghostSets.replace(/[^\d.-]/g, ''), 10)
+            : 1;
 
       await logSet({
         exerciseName: activeLoggingExercise,
         category: logCategory,
         equipmentType: logEquipment,
-        weight: toDB(finalWeight || 0),
-        reps: finalReps || 0,
-        sets: finalSets || 1,
+        weight: toDB(Number.isFinite(finalWeight) ? finalWeight : 0),
+        reps: Number.isFinite(finalReps) ? finalReps : 0,
+        sets: Number.isFinite(finalSets) && finalSets > 0 ? finalSets : 1,
         notes: logNotes || undefined,
         timestamp: logTimestamp,
       });
@@ -378,9 +424,13 @@ export default function Manual() {
     }
   };
 
-  const renderLiftHistory = (exerciseName: string, equipment: string, recentE1RM_Display?: number) => {
+  const renderLiftHistory = (exerciseName: string, equipment: string) => {
     const history = allLiftsDB
-      .filter(l => String(l?.exerciseName || '').trim().toLowerCase() === exerciseName.trim().toLowerCase() && normalizeEquipment(l.equipmentType, exerciseName) === equipment)
+      .filter(
+        l =>
+          String(l?.exerciseName || '').trim().toLowerCase() === exerciseName.trim().toLowerCase() &&
+          normalizeEquipment(l.equipmentType, exerciseName) === equipment
+      )
       .sort((a, b) => b.timestamp - a.timestamp)
       .slice(0, 3);
 
@@ -391,50 +441,46 @@ export default function Manual() {
       navigate('/progress');
     };
 
-    const e4RM = recentE1RM_Display ? recentE1RM_Display * (33 / 36) : 0;
-    const e8RM = recentE1RM_Display ? recentE1RM_Display * (29 / 36) : 0;
-
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-        {recentE1RM_Display && recentE1RM_Display > 0 ? (
-          <Paper sx={{ p: 2, mt: 1, bgcolor: 'rgba(0,0,0,0.3)', borderRadius: 2.5, display: 'flex', justifyContent: 'center', gap: 2, border: '1px solid rgba(255,255,255,0.06)' }}>
-            <Box sx={{ flex: 1, textAlign: 'center', borderRight: '1px solid rgba(255,255,255,0.1)', pr: 2 }}>
-              <Typography sx={{ fontWeight: 800, fontSize: '1.2rem', color: '#00d4ff' }}>{Math.round(e4RM)} {unit}</Typography>
-              <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', fontWeight: 600, textTransform: 'uppercase' }}>Target (4 Reps)</Typography>
-            </Box>
-            <Box sx={{ flex: 1, textAlign: 'center' }}>
-              <Typography sx={{ fontWeight: 800, fontSize: '1.2rem', color: '#d2a8ff' }}>{Math.round(e8RM)} {unit}</Typography>
-              <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', fontWeight: 600, textTransform: 'uppercase' }}>Target (8 Reps)</Typography>
-            </Box>
-          </Paper>
-        ) : (
-          <Paper sx={{ p: 1.5, mt: 1, bgcolor: 'rgba(0,0,0,0.2)', borderRadius: 2, textAlign: 'center' }}>
-            <Typography sx={{ fontStyle: 'italic', color: 'text.secondary', fontSize: '0.8rem' }}>Set baseline lift to generate targets.</Typography>
-          </Paper>
-        )}
-
-        <Box sx={{ bgcolor: 'rgba(0,0,0,0.2)', borderRadius: 2.5, p: 1.5 }}>
-          {history.length > 0 ? (
-            history.map((lift, i) => (
-              <Box key={i} sx={{ display: 'flex', flexDirection: 'column', py: 0.5 }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <Typography variant="body2" sx={{ color: i === 0 ? '#00e096' : '#8a8a9a', fontWeight: i === 0 ? 600 : 400 }}>
-                    {lift.weight > 0 ? displayWeight(lift.weight) : (lift.equipmentType === 'Bodyweight' ? 'BW' : 'Unlabeled')} × {lift.reps} reps
-                  </Typography>
-                  <Typography variant="body2" sx={{ color: '#555566' }}>{new Date(lift.timestamp).toLocaleDateString()}</Typography>
-                </Box>
-                {lift.notes && (
-                  <Typography variant="caption" sx={{ color: 'text.secondary', fontStyle: 'italic', mt: 0.25 }}>"{lift.notes}"</Typography>
-                )}
+        {history.length > 0 ? (
+          history.map((lift, i) => (
+            <Box key={i} sx={{ display: 'flex', flexDirection: 'column', py: 0.35 }}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 2 }}>
+                <Typography
+                  variant="body2"
+                  sx={{ color: i === 0 ? '#00e096' : '#8a8a9a', fontWeight: i === 0 ? 600 : 400 }}
+                >
+                  {lift.weight > 0
+                    ? displayWeight(lift.weight)
+                    : lift.equipmentType === 'Bodyweight'
+                      ? 'BW'
+                      : 'Unlabeled'}{' '}
+                  × {lift.reps} reps{lift.sets ? ` × ${lift.sets} sets` : ''}
+                </Typography>
+                <Typography variant="caption" sx={{ color: '#666677', flexShrink: 0 }}>
+                  {new Date(lift.timestamp).toLocaleDateString()}
+                </Typography>
               </Box>
-            ))
-          ) : (
-            <Typography variant="body2" sx={{ color: '#8a8a9a', fontStyle: 'italic', textAlign: 'center', py: 1 }}>No history found for {equipment}.</Typography>
-          )}
-          <Button fullWidth size="small" onClick={navToProgress} sx={{ mt: 1, color: '#00e096', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase' }}>
-            Full Progress Chart 📈
-          </Button>
-        </Box>
+              {lift.notes && (
+                <Typography variant="caption" sx={{ color: 'text.secondary', fontStyle: 'italic' }}>
+                  "{lift.notes}"
+                </Typography>
+              )}
+            </Box>
+          ))
+        ) : (
+          <Typography variant="body2" sx={{ color: '#8a8a9a', fontStyle: 'italic', py: 0.5 }}>
+            No history found for {equipment}.
+          </Typography>
+        )}
+        <Button
+          size="small"
+          onClick={navToProgress}
+          sx={{ alignSelf: 'flex-start', px: 0, mt: 0.25, color: '#00e096', fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase' }}
+        >
+          Full Progress Chart 📈
+        </Button>
       </Box>
     );
   };
@@ -458,7 +504,7 @@ export default function Manual() {
               color="error"
               variant="outlined"
               onClick={clearSession}
-              sx={{ borderRadius: 2.5, px: 1.5, py: 0.5, fontSize: '0.8rem', borderColor: 'rgba(255, 77, 109, 0.4)' }}
+              sx={{ borderRadius: 2, px: 1.5, py: 0.5, fontSize: '0.8rem', borderColor: 'rgba(255, 77, 109, 0.4)' }}
             >
               End Session
             </Button>
@@ -466,7 +512,7 @@ export default function Manual() {
         </Box>
 
         {phase === 'SETUP' && (
-          <Paper sx={{ p: { xs: 2, sm: 3 }, borderRadius: 4, display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+          <Paper sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3, display: 'flex', flexDirection: 'column', gap: 2.5 }}>
             <TextField
               fullWidth
               size="small"
@@ -532,7 +578,7 @@ export default function Manual() {
                 )}
               </Box>
 
-              <Box sx={{ maxHeight: 380, overflowY: 'auto', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 3 }}>
+              <Box sx={{ maxHeight: 380, overflowY: 'auto', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 2 }}>
                 {displayedExercises.map((ex, idx) => {
                   const safeName = String(ex?.name || 'Unnamed Exercise');
                   const isSelected = selectedExercisesList.includes(safeName);
@@ -566,7 +612,7 @@ export default function Manual() {
                       </Box>
 
                       {isSelected && (
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, ml: 'auto', flexShrink: 0 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, ml: 'auto', flexShrink: 0 }}>
                           <Select
                             size="small"
                             value={currentEq}
@@ -576,9 +622,9 @@ export default function Manual() {
                               height: 30,
                               fontSize: '0.75rem',
                               fontWeight: 600,
-                              borderRadius: 2,
-                              minWidth: 118,
-                              bgcolor: 'rgba(255,255,255,0.07)',
+                              borderRadius: 1.5,
+                              minWidth: 132,
+                              bgcolor: 'rgba(255,255,255,0.06)',
                               '& fieldset': { border: 'none' }
                             }}
                           >
@@ -594,10 +640,9 @@ export default function Manual() {
                             sx={{
                               width: 30,
                               height: 30,
-                              borderRadius: 2,
+                              borderRadius: 1.5,
                               color: '#ff4d6d',
-                              bgcolor: 'rgba(255, 77, 109, 0.08)',
-                              '&:hover': { bgcolor: 'rgba(255, 77, 109, 0.18)' }
+                              '&:hover': { bgcolor: 'rgba(255, 77, 109, 0.14)' }
                             }}
                           >
                             <DeleteOutlineIcon sx={{ fontSize: '1.1rem' }} />
@@ -616,7 +661,7 @@ export default function Manual() {
               size="large"
               onClick={handleStartWorkout}
               disabled={selectedExercisesList.length === 0}
-              sx={{ py: 1.8, bgcolor: '#00e096', color: '#000', fontWeight: 800, borderRadius: 3 }}
+              sx={{ py: 1.8, bgcolor: '#00e096', color: '#000', fontWeight: 800, borderRadius: 2 }}
             >
               Start Workout 💪
             </Button>
@@ -624,8 +669,8 @@ export default function Manual() {
         )}
 
         {phase === 'WORKOUT' && workoutData && (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 0.5 }}>
               <Typography variant="h6" sx={{ fontWeight: 800, color: '#00e096' }}>Active Session</Typography>
               <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
                 {Object.values(completedExercises).filter(Boolean).length} / {workoutData.mainBlock.length} Completed
@@ -637,45 +682,40 @@ export default function Manual() {
               const eqEmoji = EQUIPMENT_TYPES.find(t => t.value === eq)?.emoji || '🏋️';
               const isDone = !!completedExercises[ex.name];
 
-              const eqLifts = allLiftsDB.filter(
-                l => String(l?.exerciseName || '').trim().toLowerCase() === ex.name.trim().toLowerCase() && normalizeEquipment(l.equipmentType, ex.name) === eq
-              );
-              const recentEqLift = eqLifts.sort((a, b) => b.timestamp - a.timestamp)[0];
-              const computedE1RM = recentEqLift
-                ? (recentEqLift.e1rm ? recentEqLift.e1rm : (recentEqLift.reps <= 1 ? recentEqLift.weight : recentEqLift.weight * (1 + recentEqLift.reps / 30)))
-                : 0;
-              const recentE1RM_Display = computedE1RM > 0 ? Number(toDisplay(computedE1RM)) : 0;
-
               return (
                 <Paper
                   key={ex.name + idx}
                   onClick={() => toggleCellExpand(ex.name)}
                   sx={{
-                    p: 2,
-                    borderRadius: 3.5,
+                    px: 2,
+                    py: 1.5,
+                    borderRadius: 2,
                     cursor: 'pointer',
-                    transition: 'all 0.2s ease',
-                    bgcolor: isDone ? 'rgba(0, 224, 150, 0.05)' : 'rgba(255,255,255,0.03)',
+                    transition: 'border-color 0.15s ease, background-color 0.15s ease',
+                    bgcolor: isDone ? 'rgba(0, 224, 150, 0.05)' : 'rgba(255,255,255,0.02)',
                     border: isDone ? '1px solid rgba(0, 224, 150, 0.22)' : '1px solid rgba(255,255,255,0.07)',
                     '&:hover': { borderColor: 'rgba(0, 212, 255, 0.25)' }
                   }}
                 >
                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}>
-                    {/* Left: Checkbox + Exercise Details */}
+                    {/* Left: Checkbox + Exercise Name & Equipment */}
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flex: 1, minWidth: 0 }}>
                       <IconButton
                         onClick={(e) => handleToggleCheck(e, ex.name, eq, isDone)}
                         sx={{ color: isDone ? '#00e096' : 'rgba(255,255,255,0.4)', p: 0.5, flexShrink: 0 }}
                       >
-                        {isDone ? <CheckBoxIcon sx={{ fontSize: '1.65rem' }} /> : <CheckBoxOutlineBlankIcon sx={{ fontSize: '1.65rem' }} />}
+                        {isDone ? <CheckBoxIcon sx={{ fontSize: '1.55rem' }} /> : <CheckBoxOutlineBlankIcon sx={{ fontSize: '1.55rem' }} />}
                       </IconButton>
 
-                      <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                      <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                           <Typography
                             sx={{
                               fontWeight: 700,
-                              fontSize: '1rem',
+                              fontSize: '0.96rem',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
                               textDecoration: isDone ? 'line-through' : 'none',
                               color: isDone ? 'text.secondary' : 'text.primary',
                             }}
@@ -686,119 +726,122 @@ export default function Manual() {
                             <Chip
                               label="Logged"
                               size="small"
-                              sx={{ height: 20, fontSize: '0.65rem', fontWeight: 800, bgcolor: 'rgba(0, 224, 150, 0.18)', color: '#00e096' }}
+                              sx={{ height: 20, fontSize: '0.65rem', fontWeight: 800, bgcolor: 'rgba(0, 224, 150, 0.18)', color: '#00e096', flexShrink: 0 }}
                             />
                           )}
                         </Box>
 
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.4 }}>
-                          <Typography variant="caption" sx={{ color: '#8a8a9a', fontWeight: 600 }}>
-                            {eqEmoji} {eq}
-                          </Typography>
-                          <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.2)' }}>•</Typography>
-                          <Typography variant="caption" sx={{ color: recentE1RM_Display > 0 ? '#00d4ff' : '#666677', fontWeight: 600 }}>
-                            {recentE1RM_Display > 0 ? `e1RM ${Math.round(recentE1RM_Display)} ${unit}` : 'No baseline'}
-                          </Typography>
-                        </Box>
+                        <Typography
+                          variant="caption"
+                          sx={{ color: '#8a8a9a', fontWeight: 600, mt: 0.25, whiteSpace: 'nowrap' }}
+                        >
+                          {eqEmoji} {eq}
+                        </Typography>
                       </Box>
                     </Box>
 
-                    {/* Right-Aligned Action Toolbar */}
+                    {/* Right: Aligned Move Up / Down / Swap / Delete Controls */}
                     <Box
                       onClick={(e) => e.stopPropagation()}
-                      sx={{ display: 'flex', alignItems: 'center', gap: 0.75, ml: 'auto', flexShrink: 0 }}
+                      sx={{ display: 'flex', alignItems: 'center', gap: 0.25, ml: 'auto', flexShrink: 0 }}
                     >
-                      <Box
+                      <IconButton
+                        size="small"
+                        onClick={() => moveExercise(idx, 'up')}
+                        disabled={idx === 0}
+                        aria-label="Move exercise up"
                         sx={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          bgcolor: 'rgba(255,255,255,0.04)',
-                          border: '1px solid rgba(255,255,255,0.07)',
-                          borderRadius: 2,
-                          p: 0.25
+                          width: 30,
+                          height: 30,
+                          borderRadius: 1,
+                          color: 'rgba(255,255,255,0.75)',
+                          '&.Mui-disabled': { opacity: 0.2 },
+                          '&:hover': { bgcolor: 'rgba(255,255,255,0.06)', color: '#00d4ff' }
                         }}
                       >
-                        <IconButton
-                          size="small"
-                          onClick={() => moveExercise(idx, 'up')}
-                          disabled={idx === 0}
-                          sx={{
-                            width: 28,
-                            height: 28,
-                            borderRadius: 1.5,
-                            color: 'rgba(255,255,255,0.75)',
-                            '&.Mui-disabled': { opacity: 0.22 },
-                            '&:hover': { bgcolor: 'rgba(255,255,255,0.08)', color: '#00d4ff' }
-                          }}
-                        >
-                          <KeyboardArrowUpIcon fontSize="small" />
-                        </IconButton>
-                        <IconButton
-                          size="small"
-                          onClick={() => moveExercise(idx, 'down')}
-                          disabled={idx === workoutData.mainBlock.length - 1}
-                          sx={{
-                            width: 28,
-                            height: 28,
-                            borderRadius: 1.5,
-                            color: 'rgba(255,255,255,0.75)',
-                            '&.Mui-disabled': { opacity: 0.22 },
-                            '&:hover': { bgcolor: 'rgba(255,255,255,0.08)', color: '#00d4ff' }
-                          }}
-                        >
-                          <KeyboardArrowDownIcon fontSize="small" />
-                        </IconButton>
-                      </Box>
+                        <KeyboardArrowUpIcon fontSize="small" />
+                      </IconButton>
+
+                      <IconButton
+                        size="small"
+                        onClick={() => moveExercise(idx, 'down')}
+                        disabled={idx === workoutData.mainBlock.length - 1}
+                        aria-label="Move exercise down"
+                        sx={{
+                          width: 30,
+                          height: 30,
+                          borderRadius: 1,
+                          color: 'rgba(255,255,255,0.75)',
+                          '&.Mui-disabled': { opacity: 0.2 },
+                          '&:hover': { bgcolor: 'rgba(255,255,255,0.06)', color: '#00d4ff' }
+                        }}
+                      >
+                        <KeyboardArrowDownIcon fontSize="small" />
+                      </IconButton>
 
                       <IconButton
                         size="small"
                         onClick={() => setSwapTargetIndex(idx)}
+                        aria-label="Swap exercise"
                         sx={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: 2,
-                          bgcolor: 'rgba(255,255,255,0.04)',
-                          border: '1px solid rgba(255,255,255,0.07)',
+                          width: 30,
+                          height: 30,
+                          borderRadius: 1,
                           color: 'rgba(255,255,255,0.75)',
                           '&:hover': { bgcolor: 'rgba(0, 212, 255, 0.12)', color: '#00d4ff' }
                         }}
                       >
-                        <SwapHorizIcon sx={{ fontSize: '1.1rem' }} />
+                        <SwapHorizIcon sx={{ fontSize: '1.05rem' }} />
                       </IconButton>
 
                       <IconButton
                         size="small"
                         onClick={() => setPendingRemoveWorkoutIndex(idx)}
+                        aria-label="Remove exercise"
                         sx={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: 2,
-                          bgcolor: 'rgba(255, 77, 109, 0.08)',
-                          border: '1px solid rgba(255, 77, 109, 0.18)',
+                          width: 30,
+                          height: 30,
+                          borderRadius: 1,
                           color: '#ff4d6d',
-                          '&:hover': { bgcolor: 'rgba(255, 77, 109, 0.18)' }
+                          '&:hover': { bgcolor: 'rgba(255, 77, 109, 0.14)' }
                         }}
                       >
-                        <DeleteOutlineIcon sx={{ fontSize: '1.1rem' }} />
+                        <DeleteOutlineIcon sx={{ fontSize: '1.05rem' }} />
                       </IconButton>
                     </Box>
                   </Box>
 
                   <Collapse in={expandedCells[ex.name]}>
-                    <Box sx={{ pt: 1.5, mt: 1.5, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-                      {renderLiftHistory(ex.name, eq, recentE1RM_Display)}
+                    <Box sx={{ pt: 1.5, mt: 1.25, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                      {renderLiftHistory(ex.name, eq)}
                       <Box
                         onClick={(e) => e.stopPropagation()}
-                        sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 1.5, p: 1.5, bgcolor: 'rgba(0,0,0,0.25)', borderRadius: 2.5 }}
+                        sx={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 2,
+                          mt: 1.25,
+                          pt: 1.25,
+                          borderTop: '1px solid rgba(255,255,255,0.04)'
+                        }}
                       >
-                        <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase' }}>
+                        <Typography sx={{ fontSize: '0.72rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase', flexShrink: 0 }}>
                           Equipment Type
                         </Typography>
                         <Select
                           size="small"
                           value={eq}
                           onChange={(e) => updateEquipment(idx, e.target.value)}
-                          sx={{ height: 32, fontSize: '0.8rem', fontWeight: 600, borderRadius: 2, bgcolor: 'rgba(255,255,255,0.06)', '& fieldset': { border: 'none' } }}
+                          sx={{
+                            height: 32,
+                            minWidth: 145,
+                            fontSize: '0.8rem',
+                            fontWeight: 600,
+                            borderRadius: 1.5,
+                            bgcolor: 'rgba(255,255,255,0.06)',
+                            '& fieldset': { border: 'none' }
+                          }}
                         >
                           {EQUIPMENT_TYPES.map(type => (
                             <MenuItem key={type.value} value={type.value} sx={{ fontSize: '0.8rem' }}>
@@ -820,7 +863,7 @@ export default function Manual() {
               sx={{
                 mt: 0.5,
                 py: 1.4,
-                borderRadius: 3,
+                borderRadius: 2,
                 color: '#00e096',
                 borderColor: 'rgba(0, 224, 150, 0.35)',
                 bgcolor: 'rgba(0, 224, 150, 0.04)',
@@ -861,7 +904,7 @@ export default function Manual() {
                 />
               ))}
             </Box>
-            <Box sx={{ maxHeight: 300, overflowY: 'auto', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 2.5 }}>
+            <Box sx={{ maxHeight: 300, overflowY: 'auto', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 2 }}>
               {filteredAddExercises.map(ex => {
                 const safeName = String(ex.name);
                 const resolvedEq = addEquipmentMap[safeName] || getLastEquipmentForExercise(safeName);
@@ -892,7 +935,7 @@ export default function Manual() {
                       value={resolvedEq}
                       onClick={(e) => e.stopPropagation()}
                       onChange={(e) => setAddEquipmentMap(prev => ({ ...prev, [safeName]: e.target.value }))}
-                      sx={{ height: 28, fontSize: '0.75rem', borderRadius: 2, minWidth: 115, bgcolor: 'rgba(255,255,255,0.07)', '& fieldset': { border: 'none' } }}
+                      sx={{ height: 28, fontSize: '0.75rem', borderRadius: 1.5, minWidth: 130, bgcolor: 'rgba(255,255,255,0.06)', '& fieldset': { border: 'none' } }}
                     >
                       {EQUIPMENT_TYPES.map(eq => (
                         <MenuItem key={eq.value} value={eq.value} sx={{ fontSize: '0.8rem' }}>
@@ -1010,6 +1053,7 @@ export default function Manual() {
                 type="text"
                 inputMode="numeric"
                 label="Sets"
+                placeholder={ghostSets ? `Prev: ${ghostSets}` : ''}
                 value={logSets}
                 onChange={e => setLogSets(e.target.value)}
               />
