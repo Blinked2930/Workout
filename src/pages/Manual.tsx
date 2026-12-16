@@ -165,7 +165,6 @@ export default function Manual() {
     else localStorage.removeItem('manual_workout');
   }, [workoutData]);
 
-  // Backfill last-used equipment for selected exercises once lift history loads
   useEffect(() => {
     if (allLiftsDB.length === 0 || selectedExercisesList.length === 0) return;
     setSetupEquipment(prev => {
@@ -395,43 +394,61 @@ export default function Manual() {
     const e8RM = recentE1RM_Display ? recentE1RM_Display * (29 / 36) : 0;
 
     return (
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
         {recentE1RM_Display && recentE1RM_Display > 0 ? (
-          <Paper sx={{ p: 2, mt: 1, bgcolor: 'rgba(0,0,0,0.3)', borderRadius: 2.5, display: 'flex', justifyContent: 'center', gap: 2, border: '1px solid rgba(255,255,255,0.06)' }}>
-            <Box sx={{ flex: 1, textAlign: 'center', borderRight: '1px solid rgba(255,255,255,0.1)', pr: 2 }}>
-              <Typography sx={{ fontWeight: 800, fontSize: '1.2rem', color: '#00d4ff' }}>{Math.round(e4RM)} {unit}</Typography>
-              <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', fontWeight: 600, textTransform: 'uppercase' }}>Target (4 Reps)</Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 3, py: 0.5 }}>
+            <Box>
+              <Typography sx={{ fontWeight: 800, fontSize: '1.05rem', color: '#00d4ff', lineHeight: 1.2 }}>
+                {Math.round(e4RM)} {unit}
+              </Typography>
+              <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase' }}>
+                Target (4 Reps)
+              </Typography>
             </Box>
-            <Box sx={{ flex: 1, textAlign: 'center' }}>
-              <Typography sx={{ fontWeight: 800, fontSize: '1.2rem', color: '#d2a8ff' }}>{Math.round(e8RM)} {unit}</Typography>
-              <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', fontWeight: 600, textTransform: 'uppercase' }}>Target (8 Reps)</Typography>
+            <Box>
+              <Typography sx={{ fontWeight: 800, fontSize: '1.05rem', color: '#d2a8ff', lineHeight: 1.2 }}>
+                {Math.round(e8RM)} {unit}
+              </Typography>
+              <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase' }}>
+                Target (8 Reps)
+              </Typography>
             </Box>
-          </Paper>
+          </Box>
         ) : (
-          <Paper sx={{ p: 1.5, mt: 1, bgcolor: 'rgba(0,0,0,0.2)', borderRadius: 2, textAlign: 'center' }}>
-            <Typography sx={{ fontStyle: 'italic', color: 'text.secondary', fontSize: '0.8rem' }}>Set baseline lift to generate targets.</Typography>
-          </Paper>
+          <Typography sx={{ fontStyle: 'italic', color: 'text.secondary', fontSize: '0.8rem' }}>
+            Set baseline lift to generate targets.
+          </Typography>
         )}
 
-        <Box sx={{ bgcolor: 'rgba(0,0,0,0.2)', borderRadius: 2.5, p: 1.5 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
           {history.length > 0 ? (
             history.map((lift, i) => (
-              <Box key={i} sx={{ display: 'flex', flexDirection: 'column', py: 0.5 }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+              <Box key={i} sx={{ display: 'flex', flexDirection: 'column', py: 0.25 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                   <Typography variant="body2" sx={{ color: i === 0 ? '#00e096' : '#8a8a9a', fontWeight: i === 0 ? 600 : 400 }}>
                     {lift.weight > 0 ? displayWeight(lift.weight) : (lift.equipmentType === 'Bodyweight' ? 'BW' : 'Unlabeled')} × {lift.reps} reps
                   </Typography>
-                  <Typography variant="body2" sx={{ color: '#555566' }}>{new Date(lift.timestamp).toLocaleDateString()}</Typography>
+                  <Typography variant="caption" sx={{ color: '#666677' }}>
+                    {new Date(lift.timestamp).toLocaleDateString()}
+                  </Typography>
                 </Box>
                 {lift.notes && (
-                  <Typography variant="caption" sx={{ color: 'text.secondary', fontStyle: 'italic', mt: 0.25 }}>"{lift.notes}"</Typography>
+                  <Typography variant="caption" sx={{ color: 'text.secondary', fontStyle: 'italic' }}>
+                    "{lift.notes}"
+                  </Typography>
                 )}
               </Box>
             ))
           ) : (
-            <Typography variant="body2" sx={{ color: '#8a8a9a', fontStyle: 'italic', textAlign: 'center', py: 1 }}>No history found for {equipment}.</Typography>
+            <Typography variant="body2" sx={{ color: '#8a8a9a', fontStyle: 'italic', py: 0.5 }}>
+              No history found for {equipment}.
+            </Typography>
           )}
-          <Button fullWidth size="small" onClick={navToProgress} sx={{ mt: 1, color: '#00e096', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase' }}>
+          <Button
+            size="small"
+            onClick={navToProgress}
+            sx={{ alignSelf: 'flex-start', px: 0, mt: 0.5, color: '#00e096', fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase' }}
+          >
             Full Progress Chart 📈
           </Button>
         </Box>
@@ -596,8 +613,7 @@ export default function Manual() {
                               height: 30,
                               borderRadius: 2,
                               color: '#ff4d6d',
-                              bgcolor: 'rgba(255, 77, 109, 0.08)',
-                              '&:hover': { bgcolor: 'rgba(255, 77, 109, 0.18)' }
+                              '&:hover': { bgcolor: 'rgba(255, 77, 109, 0.14)' }
                             }}
                           >
                             <DeleteOutlineIcon sx={{ fontSize: '1.1rem' }} />
@@ -624,8 +640,8 @@ export default function Manual() {
         )}
 
         {phase === 'WORKOUT' && workoutData && (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 0.5 }}>
               <Typography variant="h6" sx={{ fontWeight: 800, color: '#00e096' }}>Active Session</Typography>
               <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
                 {Object.values(completedExercises).filter(Boolean).length} / {workoutData.mainBlock.length} Completed
@@ -651,31 +667,35 @@ export default function Manual() {
                   key={ex.name + idx}
                   onClick={() => toggleCellExpand(ex.name)}
                   sx={{
-                    p: 2,
-                    borderRadius: 3.5,
+                    px: 2,
+                    py: 1.5,
+                    borderRadius: 3,
                     cursor: 'pointer',
-                    transition: 'all 0.2s ease',
-                    bgcolor: isDone ? 'rgba(0, 224, 150, 0.05)' : 'rgba(255,255,255,0.03)',
-                    border: isDone ? '1px solid rgba(0, 224, 150, 0.22)' : '1px solid rgba(255,255,255,0.07)',
+                    transition: 'all 0.18s ease',
+                    bgcolor: isDone ? 'rgba(0, 224, 150, 0.05)' : 'rgba(255,255,255,0.025)',
+                    border: isDone ? '1px solid rgba(0, 224, 150, 0.22)' : '1px solid rgba(255,255,255,0.06)',
                     '&:hover': { borderColor: 'rgba(0, 212, 255, 0.25)' }
                   }}
                 >
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}>
-                    {/* Left: Checkbox + Exercise Details */}
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                    {/* Left: Checkbox + Title & Metadata */}
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flex: 1, minWidth: 0 }}>
                       <IconButton
                         onClick={(e) => handleToggleCheck(e, ex.name, eq, isDone)}
                         sx={{ color: isDone ? '#00e096' : 'rgba(255,255,255,0.4)', p: 0.5, flexShrink: 0 }}
                       >
-                        {isDone ? <CheckBoxIcon sx={{ fontSize: '1.65rem' }} /> : <CheckBoxOutlineBlankIcon sx={{ fontSize: '1.65rem' }} />}
+                        {isDone ? <CheckBoxIcon sx={{ fontSize: '1.6rem' }} /> : <CheckBoxOutlineBlankIcon sx={{ fontSize: '1.6rem' }} />}
                       </IconButton>
 
                       <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                           <Typography
                             sx={{
                               fontWeight: 700,
-                              fontSize: '1rem',
+                              fontSize: '0.98rem',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
                               textDecoration: isDone ? 'line-through' : 'none',
                               color: isDone ? 'text.secondary' : 'text.primary',
                             }}
@@ -686,12 +706,12 @@ export default function Manual() {
                             <Chip
                               label="Logged"
                               size="small"
-                              sx={{ height: 20, fontSize: '0.65rem', fontWeight: 800, bgcolor: 'rgba(0, 224, 150, 0.18)', color: '#00e096' }}
+                              sx={{ height: 20, fontSize: '0.65rem', fontWeight: 800, bgcolor: 'rgba(0, 224, 150, 0.18)', color: '#00e096', flexShrink: 0 }}
                             />
                           )}
                         </Box>
 
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.4 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.25 }}>
                           <Typography variant="caption" sx={{ color: '#8a8a9a', fontWeight: 600 }}>
                             {eqEmoji} {eq}
                           </Typography>
@@ -703,63 +723,54 @@ export default function Manual() {
                       </Box>
                     </Box>
 
-                    {/* Right-Aligned Action Toolbar */}
+                    {/* Right: Aligned Flat Action Controls */}
                     <Box
                       onClick={(e) => e.stopPropagation()}
-                      sx={{ display: 'flex', alignItems: 'center', gap: 0.75, ml: 'auto', flexShrink: 0 }}
+                      sx={{ display: 'flex', alignItems: 'center', gap: 0.25, ml: 'auto', flexShrink: 0 }}
                     >
-                      <Box
+                      <IconButton
+                        size="small"
+                        onClick={() => moveExercise(idx, 'up')}
+                        disabled={idx === 0}
+                        aria-label="Move exercise up"
                         sx={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          bgcolor: 'rgba(255,255,255,0.04)',
-                          border: '1px solid rgba(255,255,255,0.07)',
-                          borderRadius: 2,
-                          p: 0.25
+                          width: 30,
+                          height: 30,
+                          borderRadius: 1.5,
+                          color: 'rgba(255,255,255,0.7)',
+                          '&.Mui-disabled': { opacity: 0.2 },
+                          '&:hover': { bgcolor: 'rgba(255,255,255,0.06)', color: '#00d4ff' }
                         }}
                       >
-                        <IconButton
-                          size="small"
-                          onClick={() => moveExercise(idx, 'up')}
-                          disabled={idx === 0}
-                          sx={{
-                            width: 28,
-                            height: 28,
-                            borderRadius: 1.5,
-                            color: 'rgba(255,255,255,0.75)',
-                            '&.Mui-disabled': { opacity: 0.22 },
-                            '&:hover': { bgcolor: 'rgba(255,255,255,0.08)', color: '#00d4ff' }
-                          }}
-                        >
-                          <KeyboardArrowUpIcon fontSize="small" />
-                        </IconButton>
-                        <IconButton
-                          size="small"
-                          onClick={() => moveExercise(idx, 'down')}
-                          disabled={idx === workoutData.mainBlock.length - 1}
-                          sx={{
-                            width: 28,
-                            height: 28,
-                            borderRadius: 1.5,
-                            color: 'rgba(255,255,255,0.75)',
-                            '&.Mui-disabled': { opacity: 0.22 },
-                            '&:hover': { bgcolor: 'rgba(255,255,255,0.08)', color: '#00d4ff' }
-                          }}
-                        >
-                          <KeyboardArrowDownIcon fontSize="small" />
-                        </IconButton>
-                      </Box>
+                        <KeyboardArrowUpIcon fontSize="small" />
+                      </IconButton>
+
+                      <IconButton
+                        size="small"
+                        onClick={() => moveExercise(idx, 'down')}
+                        disabled={idx === workoutData.mainBlock.length - 1}
+                        aria-label="Move exercise down"
+                        sx={{
+                          width: 30,
+                          height: 30,
+                          borderRadius: 1.5,
+                          color: 'rgba(255,255,255,0.7)',
+                          '&.Mui-disabled': { opacity: 0.2 },
+                          '&:hover': { bgcolor: 'rgba(255,255,255,0.06)', color: '#00d4ff' }
+                        }}
+                      >
+                        <KeyboardArrowDownIcon fontSize="small" />
+                      </IconButton>
 
                       <IconButton
                         size="small"
                         onClick={() => setSwapTargetIndex(idx)}
+                        aria-label="Swap exercise"
                         sx={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: 2,
-                          bgcolor: 'rgba(255,255,255,0.04)',
-                          border: '1px solid rgba(255,255,255,0.07)',
-                          color: 'rgba(255,255,255,0.75)',
+                          width: 30,
+                          height: 30,
+                          borderRadius: 1.5,
+                          color: 'rgba(255,255,255,0.7)',
                           '&:hover': { bgcolor: 'rgba(0, 212, 255, 0.12)', color: '#00d4ff' }
                         }}
                       >
@@ -769,14 +780,13 @@ export default function Manual() {
                       <IconButton
                         size="small"
                         onClick={() => setPendingRemoveWorkoutIndex(idx)}
+                        aria-label="Remove exercise"
                         sx={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: 2,
-                          bgcolor: 'rgba(255, 77, 109, 0.08)',
-                          border: '1px solid rgba(255, 77, 109, 0.18)',
+                          width: 30,
+                          height: 30,
+                          borderRadius: 1.5,
                           color: '#ff4d6d',
-                          '&:hover': { bgcolor: 'rgba(255, 77, 109, 0.18)' }
+                          '&:hover': { bgcolor: 'rgba(255, 77, 109, 0.14)' }
                         }}
                       >
                         <DeleteOutlineIcon sx={{ fontSize: '1.1rem' }} />
@@ -789,9 +799,9 @@ export default function Manual() {
                       {renderLiftHistory(ex.name, eq, recentE1RM_Display)}
                       <Box
                         onClick={(e) => e.stopPropagation()}
-                        sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 1.5, p: 1.5, bgcolor: 'rgba(0,0,0,0.25)', borderRadius: 2.5 }}
+                        sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 1.5, pt: 1.25, borderTop: '1px solid rgba(255,255,255,0.04)' }}
                       >
-                        <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase' }}>
+                        <Typography sx={{ fontSize: '0.72rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase' }}>
                           Equipment Type
                         </Typography>
                         <Select
