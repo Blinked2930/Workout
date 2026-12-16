@@ -59,6 +59,42 @@ const MUSCLE_CATEGORY: Record<string, 'Push' | 'Pull' | 'Legs' | 'Extra'> = {
 
 const CATEGORY_ORDER = ['Push', 'Pull', 'Legs', 'Extra'];
 
+const inferIndirectArmWeight = (
+  muscleKey: 'triceps' | 'biceps',
+  weights: Record<string, number>,
+  exerciseName: string,
+  category?: string,
+  subcategory?: string
+): number => {
+  const explicit = weights[muscleKey];
+  if (typeof explicit === 'number') {
+    return explicit > 0 ? explicit : 0;
+  }
+
+  const text = `${exerciseName} ${category ?? ''} ${subcategory ?? ''}`.toLowerCase();
+
+  if (muscleKey === 'triceps') {
+    const isPush =
+      (weights.chest ?? 0) > 0 ||
+      (weights.shoulders ?? 0) > 0 ||
+      /\b(press|push|dip|bench|overhead|ohp|tricep|extension|skullcrusher|pushdown)\b/.test(text);
+    const isDirectIsolation = /\b(tricep|extension|skullcrusher|pushdown|kickback)\b/.test(text);
+    if (isDirectIsolation) return 1;
+    if (isPush) return 0.5;
+  }
+
+  if (muscleKey === 'biceps') {
+    const isPull =
+      (weights.back ?? 0) > 0 ||
+      /\b(row|pull|chin|curl|lat pulldown|pulldown)\b/.test(text);
+    const isDirectIsolation = /\b(bicep|curl|preacher|hammer)\b/.test(text);
+    if (isDirectIsolation) return 1;
+    if (isPull) return 0.5;
+  }
+
+  return 0;
+};
+
 function GoalEditDialog({ goal, open, onClose, onSave }: {
   goal: { muscleGroup: string; lowGoal: number; highGoal: number } | null;
   open: boolean; onClose: () => void;
@@ -85,7 +121,7 @@ function GoalEditDialog({ goal, open, onClose, onSave }: {
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 3 }}>
         <Button onClick={onClose} sx={{ color: 'text.secondary' }}>Cancel</Button>
-        <Button variant="contained" onClick={() => onSave(parseInt(low), parseInt(high))} sx={{ flex: 1 }}>
+        <Button variant="contained" onClick={() => onSave(parseInt(low, 10), parseInt(high, 10))} sx={{ flex: 1 }}>
           Save ✅
         </Button>
       </DialogActions>
@@ -101,13 +137,13 @@ function MuscleTile({ muscle, sets, low, high, onEdit }: {
   const isOptimal = sets >= low && sets <= high;
   const isOver = sets > high;
 
-  let color = '#2a2a3a'; 
-  let textColor = '#555566'; 
+  let color = '#2a2a3a';
+  let textColor = '#555566';
   let borderColor = 'rgba(255,255,255,0.05)';
   let bgColor = 'rgba(255,255,255,0.02)';
 
   if (isUnder) {
-    color = '#00d4ff'; // Use theme cyan for the liquid fill to show progress
+    color = '#00d4ff';
     textColor = '#8a8a9a';
     borderColor = 'rgba(255,255,255,0.1)';
   } else if (isOptimal) {
@@ -116,7 +152,7 @@ function MuscleTile({ muscle, sets, low, high, onEdit }: {
     borderColor = 'rgba(0, 212, 255, 0.5)';
     bgColor = 'rgba(0, 212, 255, 0.03)';
   } else if (isOver) {
-    color = '#b06aff'; 
+    color = '#b06aff';
     textColor = '#b06aff';
     borderColor = 'rgba(176, 106, 255, 0.6)';
     bgColor = 'rgba(176, 106, 255, 0.05)';
@@ -125,11 +161,11 @@ function MuscleTile({ muscle, sets, low, high, onEdit }: {
   const fillPct = Math.min((sets / Math.max(high, 1)) * 100, 100);
 
   return (
-    <Paper 
+    <Paper
       onClick={onEdit}
       sx={{
-        borderRadius: '28px', // Smoother, rounder aesthetic
-        position: 'relative', 
+        borderRadius: '28px',
+        position: 'relative',
         minHeight: 125, p: 1.5,
         border: `1px solid ${borderColor}`,
         bgcolor: bgColor,
@@ -137,7 +173,7 @@ function MuscleTile({ muscle, sets, low, high, onEdit }: {
         display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center',
         transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
         boxShadow: isOptimal || isOver ? `0 8px 32px ${color}15` : 'none',
-        '&:hover': { 
+        '&:hover': {
           bgcolor: 'rgba(255,255,255,0.04)',
           transform: 'translateY(-3px)',
           boxShadow: `0 12px 40px ${color}25`
@@ -145,10 +181,6 @@ function MuscleTile({ muscle, sets, low, high, onEdit }: {
         '&:active': { transform: 'scale(0.95)' }
       }}
     >
-      {/* LIQUID FILL CONTAINER 
-        This is absolutely positioned and has overflow:hidden. 
-        It safely clips the background gradient without clipping the MAX badge!
-      */}
       <Box sx={{
         position: 'absolute', inset: 0, borderRadius: 'inherit',
         overflow: 'hidden', pointerEvents: 'none', zIndex: 0
@@ -161,11 +193,10 @@ function MuscleTile({ muscle, sets, low, high, onEdit }: {
         }} />
       </Box>
 
-      {/* OVER GOAL BADGE - Floats dead center top, overlapping the border */}
       {isOver && (
-        <Box sx={{ 
+        <Box sx={{
           position: 'absolute', top: -10, left: '50%', transform: 'translateX(-50%)',
-          bgcolor: color, color: '#0d0d0f', px: 1.5, py: 0.25, borderRadius: 4, 
+          bgcolor: color, color: '#0d0d0f', px: 1.5, py: 0.25, borderRadius: 4,
           fontSize: '0.6rem', fontWeight: 900, letterSpacing: '0.1em', zIndex: 2,
           boxShadow: `0 4px 12px ${color}50`
         }}>
@@ -173,7 +204,6 @@ function MuscleTile({ muscle, sets, low, high, onEdit }: {
         </Box>
       )}
 
-      {/* FOREGROUND CONTENT */}
       <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
         <Typography sx={{ fontSize: '1.4rem', mb: 0.5, lineHeight: 1 }}>
           {MUSCLE_EMOJI[muscle] ?? '💪'}
@@ -188,9 +218,9 @@ function MuscleTile({ muscle, sets, low, high, onEdit }: {
           {sets % 1 === 0 ? sets : sets.toFixed(1)}
         </Typography>
 
-        <Typography sx={{ 
-          fontSize: '0.65rem', fontWeight: 800, color: isOptimal || isOver ? '#fff' : 'text.secondary', 
-          lineHeight: 1.2, mb: 0.5, mt: 0.5, textTransform: 'uppercase', letterSpacing: '0.05em' 
+        <Typography sx={{
+          fontSize: '0.65rem', fontWeight: 800, color: isOptimal || isOver ? '#fff' : 'text.secondary',
+          lineHeight: 1.2, mb: 0.5, mt: 0.5, textTransform: 'uppercase', letterSpacing: '0.05em'
         }}>
           {MUSCLE_SHORT[muscle] ?? muscle}
         </Typography>
@@ -211,27 +241,58 @@ export default function Volume() {
   const allExercises = useQuery(api.exercises.getExercises, { category: '' });
   const updateGoal = useMutation(api.weeklyGoals.updateWeeklyGoal);
 
-  const exerciseMuscleMap = useMemo(() => {
-    const map: Record<string, Record<string, number>> = {};
-    allExercises?.forEach(ex => { map[ex.name] = (ex.muscleWeights as Record<string, number>) ?? {}; });
+  const exerciseInfoMap = useMemo(() => {
+    const map: Record<string, { weights: Record<string, number>; category?: string; subcategory?: string }> = {};
+    allExercises?.forEach(ex => {
+      map[ex.name.trim().toLowerCase()] = {
+        weights: (ex.muscleWeights as Record<string, number>) ?? {},
+        category: ex.category,
+        subcategory: ex.subcategory,
+      };
+    });
     return map;
   }, [allExercises]);
 
   const muscleSetMap = useMemo(() => {
     const map: Record<string, number> = {};
     thisWeeksLifts?.forEach(lift => {
-      const weights = exerciseMuscleMap[lift.exerciseName] ?? {};
+      const key = lift.exerciseName.trim().toLowerCase();
+      const info = exerciseInfoMap[key];
+      const weights = info?.weights ?? {};
+
       Object.entries(weights).forEach(([schemaKey, w]) => {
+        if (schemaKey === 'triceps' || schemaKey === 'biceps') return;
         const goalKey = SCHEMA_TO_GOAL[schemaKey];
         if (goalKey && (w as number) > 0) {
           map[goalKey] = (map[goalKey] ?? 0) + lift.sets * (w as number);
         }
       });
+
+      const tricepsWeight = inferIndirectArmWeight(
+        'triceps',
+        weights,
+        lift.exerciseName,
+        info?.category ?? lift.category,
+        info?.subcategory ?? lift.subcategory
+      );
+      if (tricepsWeight > 0) {
+        map.triceps = (map.triceps ?? 0) + lift.sets * tricepsWeight;
+      }
+
+      const bicepsWeight = inferIndirectArmWeight(
+        'biceps',
+        weights,
+        lift.exerciseName,
+        info?.category ?? lift.category,
+        info?.subcategory ?? lift.subcategory
+      );
+      if (bicepsWeight > 0) {
+        map.biceps = (map.biceps ?? 0) + lift.sets * bicepsWeight;
+      }
     });
     return map;
-  }, [thisWeeksLifts, exerciseMuscleMap]);
+  }, [thisWeeksLifts, exerciseInfoMap]);
 
-  // Group goals by category (Push, Pull, Legs, Extra)
   const groupedGoals = useMemo(() => {
     if (!weeklyGoals) return {};
     const groups: Record<string, typeof weeklyGoals> = {
@@ -246,7 +307,7 @@ export default function Volume() {
 
   const totalSets = thisWeeksLifts?.reduce((a, l) => a + l.sets, 0) ?? 0;
   const musclesHit = Object.values(muscleSetMap).filter(v => v > 0).length;
-  
+
   const atGoal = weeklyGoals?.filter(g => {
     const setsDone = muscleSetMap[g.muscleGroup] ?? 0;
     return setsDone > 0 && setsDone >= g.lowGoal;
@@ -259,7 +320,6 @@ export default function Volume() {
   };
 
   return (
-    // Increased top padding drastically to clear iOS status bars / dynamic islands safely
     <Box sx={{ px: { xs: 2, md: 4 }, pt: { xs: 8, md: 6 }, pb: 2, maxWidth: { xs: 480, md: 900 }, mx: 'auto' }}>
       <Box sx={{ mb: 3 }}>
         <Typography sx={{ fontSize: '0.75rem', fontWeight: 800, color: '#00d4ff', textTransform: 'uppercase', letterSpacing: '0.12em', mb: 0.5 }}>
@@ -271,7 +331,6 @@ export default function Volume() {
         </Typography>
       </Box>
 
-      {/* Top Stats - Glossier aesthetic */}
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: { xs: 1.5, md: 3 }, mb: { xs: 4, md: 5 } }}>
         {[
           { label: 'Total Sets', value: totalSets, color: '#00d4ff' },
@@ -287,21 +346,19 @@ export default function Volume() {
         ))}
       </Box>
 
-      {/* Categorized Tiles */}
       {CATEGORY_ORDER.map(category => {
         const goals = groupedGoals[category];
         if (!goals || goals.length === 0) return null;
 
         return (
           <Box key={category} sx={{ mb: 4.5 }}>
-            <Typography sx={{ 
-              fontSize: '0.8rem', fontWeight: 900, color: '#fff', 
-              textTransform: 'uppercase', letterSpacing: '0.15em', mb: 2, 
-              borderBottom: '1px solid rgba(255,255,255,0.08)', pb: 1 
+            <Typography sx={{
+              fontSize: '0.8rem', fontWeight: 900, color: '#fff',
+              textTransform: 'uppercase', letterSpacing: '0.15em', mb: 2,
+              borderBottom: '1px solid rgba(255,255,255,0.08)', pb: 1
             }}>
               {category}
             </Typography>
-            {/* Added larger row gap to prevent max badges from colliding */}
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(3,1fr)', sm: 'repeat(4,1fr)', md: 'repeat(5,1fr)' }, columnGap: { xs: 1.5, md: 2 }, rowGap: 2.5 }}>
               {goals.map(goal => (
                 <MuscleTile
