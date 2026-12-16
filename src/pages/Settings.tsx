@@ -15,6 +15,7 @@ import {
 } from '@mui/material';
 import { Link as RouterLink, Outlet, useLocation } from 'react-router-dom';
 import CategoryIcon from '@mui/icons-material/Category';
+import StorageIcon from '@mui/icons-material/Storage';
 import SettingsIcon from '@mui/icons-material/Settings';
 import DirectionsBikeIcon from '@mui/icons-material/DirectionsBike';
 
@@ -29,6 +30,12 @@ export default function Settings() {
   const location = useLocation();
 
   const menuItems: MenuItem[] = [
+    { 
+      text: 'Exercise DB', 
+      icon: <StorageIcon />, 
+      path: '/exercises',
+      description: 'Browse, create, and edit saved exercises'
+    },
     { 
       text: 'Categories', 
       icon: <CategoryIcon />, 
