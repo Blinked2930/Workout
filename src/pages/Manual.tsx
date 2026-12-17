@@ -44,7 +44,7 @@ const EQUIPMENT_TYPES = [
 ];
 
 const formatCompactEquipment = (eq: string): string => {
-  if (eq === 'Machine/Cable') return 'Mach / Cable';
+  if (eq === 'Machine/Cable') return 'Mach';
   return eq;
 };
 
