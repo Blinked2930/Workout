@@ -1,13 +1,18 @@
 // src/App.tsx
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
-import { 
-  ThemeProvider, createTheme, CssBaseline, Box, BottomNavigation, 
-  BottomNavigationAction, Paper, Typography, Button, Dialog, 
-  DialogTitle, DialogContent, IconButton, Drawer, List, ListItemButton, 
-  ListItemIcon, ListItemText 
+import {
+  ThemeProvider, createTheme, CssBaseline, Box, BottomNavigation,
+  BottomNavigationAction, Paper, Typography, Button, Dialog,
+  DialogTitle, DialogContent, IconButton, Tabs, Tab
 } from '@mui/material';
 import SettingsIcon from '@mui/icons-material/Settings';
+import FitnessCenterIcon from '@mui/icons-material/FitnessCenter';
+import DirectionsRunIcon from '@mui/icons-material/DirectionsRun';
+import ConstructionIcon from '@mui/icons-material/Construction';
+import ShowChartIcon from '@mui/icons-material/ShowChart';
+import BarChartIcon from '@mui/icons-material/BarChart';
+import CloseIcon from '@mui/icons-material/Close';
 import Home from './pages/Home';
 import Volume from './pages/Volume';
 import Progress from './pages/Progress';
@@ -77,14 +82,16 @@ export const theme = createTheme({
         root: {
           color: '#555566',
           '&.Mui-selected': { color: '#00d4ff' },
-          minWidth: '50px',
-          padding: '8px 0px',
+          minWidth: 0,
+          flex: 1,
+          padding: '8px 2px',
         },
         label: {
           fontFamily: '"Barlow", sans-serif',
           fontWeight: 700,
-          fontSize: '0.72rem !important',
+          fontSize: '0.68rem !important',
           marginTop: '4px',
+          whiteSpace: 'nowrap',
         },
       },
     },
@@ -121,11 +128,12 @@ export const theme = createTheme({
   },
 });
 
-const NAV_HUBS = [
-  { label: 'Log', emoji: '💪', id: 'log_menu' },
-  { label: 'Train', emoji: '🏗️', path: '/manual' },
-  { label: 'Stats', emoji: '📈', id: 'stats_menu' },
-  { label: 'DB', emoji: '🗂️', path: '/exercises' },
+const NAV_ITEMS = [
+  { label: 'Lift Log', path: '/', icon: FitnessCenterIcon },
+  { label: 'Cardio', path: '/cardio', icon: DirectionsRunIcon },
+  { label: 'Train', path: '/manual', icon: ConstructionIcon },
+  { label: 'Progress', path: '/progress', icon: ShowChartIcon },
+  { label: 'Stats', path: '/volume', icon: BarChartIcon },
 ];
 
 function DemoModal() {
@@ -186,37 +194,19 @@ function AppShell() {
   const navigate = useNavigate();
 
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [activeMenu, setActiveMenu] = useState<'log_menu' | 'stats_menu' | null>(null);
+  const [settingsTab, setSettingsTab] = useState<'general' | 'exercises'>('general');
   const { unit, toggleUnit } = useUnit();
 
-  const getActiveHubIndex = () => {
-    const path = location.pathname;
-    if (path === '/' || path === '/cardio') return 0;
-    if (path === '/manual') return 1;
-    if (path === '/progress' || path === '/volume') return 2;
-    if (path === '/exercises') return 3;
-    return 0;
+  const getActiveNavIndex = () => {
+    const idx = NAV_ITEMS.findIndex(item => item.path === location.pathname);
+    return idx >= 0 ? idx : 0;
   };
 
   const handleNavClick = (index: number) => {
-    const hub = NAV_HUBS[index];
-    if (hub.path) {
-      navigate(hub.path);
-    } else if (hub.id) {
-      setActiveMenu(hub.id as any);
+    const item = NAV_ITEMS[index];
+    if (item?.path) {
+      navigate(item.path);
     }
-  };
-
-  const handleMenuSelect = (path: string) => {
-    setActiveMenu(null);
-    navigate(path);
-  };
-
-  const drawerItemStyle = {
-    borderRadius: 3, mb: 1,
-    bgcolor: 'rgba(255,255,255,0.03)',
-    border: '1px solid rgba(255,255,255,0.05)',
-    '&:hover': { bgcolor: 'rgba(255,255,255,0.05)' },
   };
 
   return (
@@ -224,22 +214,78 @@ function AppShell() {
       <DemoModal />
 
       <IconButton
-        onClick={() => setSettingsOpen(true)}
+        aria-label="Open settings"
+        onClick={() => {
+          setSettingsTab('general');
+          setSettingsOpen(true);
+        }}
         sx={{ position: 'fixed', top: 16, right: 16, zIndex: 100, bgcolor: 'rgba(255,255,255,0.05)', backdropFilter: 'blur(10px)' }}
       >
         <SettingsIcon sx={{ color: '#fff' }} />
       </IconButton>
 
-      {/* Global Settings Modal */}
-      <Dialog open={settingsOpen} onClose={() => setSettingsOpen(false)} PaperProps={{ sx: { maxWidth: 350, width: '100%', p: 2 } }}>
-        <DialogTitle sx={{ fontWeight: 800, textAlign: 'center' }}>Global Settings</DialogTitle>
-        <DialogContent>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 2, p: 2, bgcolor: 'rgba(255,255,255,0.03)', borderRadius: 3 }}>
-            <Typography sx={{ fontWeight: 600 }}>Weight Unit</Typography>
-            <Button variant="contained" onClick={toggleUnit} sx={{ bgcolor: '#00d4ff', color: '#000', minWidth: 80 }}>
-              {unit.toUpperCase()}
-            </Button>
-          </Box>
+      {/* Global Settings & Exercise Database Modal */}
+      <Dialog
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        fullWidth
+        maxWidth={settingsTab === 'exercises' ? 'md' : 'xs'}
+        PaperProps={{
+          sx: {
+            width: '100%',
+            p: 1,
+            maxHeight: '90vh',
+          }
+        }}
+      >
+        <DialogTitle sx={{ fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'space-between', pb: 1 }}>
+          <span>Settings</span>
+          <IconButton size="small" onClick={() => setSettingsOpen(false)} sx={{ color: 'text.secondary' }}>
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </DialogTitle>
+
+        <Tabs
+          value={settingsTab}
+          onChange={(_, val) => setSettingsTab(val)}
+          variant="fullWidth"
+          sx={{
+            px: 2,
+            borderBottom: '1px solid rgba(255,255,255,0.08)',
+            '& .MuiTab-root': { fontWeight: 700, textTransform: 'none' },
+          }}
+        >
+          <Tab label="General" value="general" />
+          <Tab label="Exercise Manager DB" value="exercises" />
+        </Tabs>
+
+        <DialogContent sx={{ overflowY: 'auto', px: settingsTab === 'exercises' ? 1 : 3, py: 2 }}>
+          {settingsTab === 'general' && (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, bgcolor: 'rgba(255,255,255,0.03)', borderRadius: 3 }}>
+                <Typography sx={{ fontWeight: 600 }}>Weight Unit</Typography>
+                <Button variant="contained" onClick={toggleUnit} sx={{ bgcolor: '#00d4ff', color: '#000', minWidth: 80 }}>
+                  {unit.toUpperCase()}
+                </Button>
+              </Box>
+              <Button
+                variant="outlined"
+                onClick={() => setSettingsTab('exercises')}
+                sx={{ justifyContent: 'space-between', px: 2.5, py: 1.5, borderColor: 'rgba(255,255,255,0.12)', color: '#fff' }}
+              >
+                <span>Exercise Manager Database</span>
+                <Typography component="span" sx={{ color: '#00d4ff', fontWeight: 800, fontSize: '0.85rem' }}>
+                  Manage ➔
+                </Typography>
+              </Button>
+            </Box>
+          )}
+
+          {settingsTab === 'exercises' && (
+            <Box sx={{ '& > .MuiBox-root': { px: { xs: 1, md: 2 }, pt: 1, pb: 2 } }}>
+              <ExerciseManager />
+            </Box>
+          )}
         </DialogContent>
       </Dialog>
 
@@ -255,48 +301,21 @@ function AppShell() {
         </Routes>
       </Box>
 
-      {/* BOTTOM NAVIGATION (4 HUBS) */}
+      {/* BOTTOM NAVIGATION (5 INDIVIDUAL ITEMS) */}
       <Paper elevation={0} sx={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 100, borderRadius: 0 }}>
-        <BottomNavigation value={getActiveHubIndex()} onChange={(_, v) => handleNavClick(v)}>
-          {NAV_HUBS.map(item => (
-            <BottomNavigationAction
-              key={item.label}
-              label={item.label}
-              icon={<Box sx={{ fontSize: '1.6rem', lineHeight: 1 }}>{item.emoji}</Box>}
-            />
-          ))}
+        <BottomNavigation showLabels value={getActiveNavIndex()} onChange={(_, v) => handleNavClick(v)}>
+          {NAV_ITEMS.map(item => {
+            const IconComponent = item.icon;
+            return (
+              <BottomNavigationAction
+                key={item.label}
+                label={item.label}
+                icon={<IconComponent sx={{ fontSize: '1.45rem' }} />}
+              />
+            );
+          })}
         </BottomNavigation>
       </Paper>
-
-      {/* LOG DRAWER MENU */}
-      <Drawer anchor="bottom" open={activeMenu === 'log_menu'} onClose={() => setActiveMenu(null)} PaperProps={{ sx: { bgcolor: '#16171a', borderRadius: '24px 24px 0 0', p: 2 } }}>
-        <Typography sx={{ fontWeight: 800, textAlign: 'center', color: '#00d4ff', mb: 2, textTransform: 'uppercase', letterSpacing: '0.1em' }}>Log Activity</Typography>
-        <List>
-          <ListItemButton onClick={() => handleMenuSelect('/')} sx={drawerItemStyle}>
-            <ListItemIcon sx={{ fontSize: '1.5rem', minWidth: 40 }}>💪</ListItemIcon>
-            <ListItemText primary="Lift Logs" secondary="Record sets and reps" primaryTypographyProps={{ fontWeight: 700 }} />
-          </ListItemButton>
-          <ListItemButton onClick={() => handleMenuSelect('/cardio')} sx={drawerItemStyle}>
-            <ListItemIcon sx={{ fontSize: '1.5rem', minWidth: 40 }}>🏃</ListItemIcon>
-            <ListItemText primary="Cardio Logs" secondary="Record distance and duration" primaryTypographyProps={{ fontWeight: 700 }} />
-          </ListItemButton>
-        </List>
-      </Drawer>
-
-      {/* STATS DRAWER MENU */}
-      <Drawer anchor="bottom" open={activeMenu === 'stats_menu'} onClose={() => setActiveMenu(null)} PaperProps={{ sx: { bgcolor: '#16171a', borderRadius: '24px 24px 0 0', p: 2 } }}>
-        <Typography sx={{ fontWeight: 800, textAlign: 'center', color: '#00d4ff', mb: 2, textTransform: 'uppercase', letterSpacing: '0.1em' }}>View Statistics</Typography>
-        <List>
-          <ListItemButton onClick={() => handleMenuSelect('/progress')} sx={drawerItemStyle}>
-            <ListItemIcon sx={{ fontSize: '1.5rem', minWidth: 40 }}>📈</ListItemIcon>
-            <ListItemText primary="Progress Charts" secondary="Analyze lift history over time" primaryTypographyProps={{ fontWeight: 700 }} />
-          </ListItemButton>
-          <ListItemButton onClick={() => handleMenuSelect('/volume')} sx={drawerItemStyle}>
-            <ListItemIcon sx={{ fontSize: '1.5rem', minWidth: 40 }}>📊</ListItemIcon>
-            <ListItemText primary="Volume Tracker" secondary="Track weekly sets per muscle" primaryTypographyProps={{ fontWeight: 700 }} />
-          </ListItemButton>
-        </List>
-      </Drawer>
     </Box>
   );
 }
