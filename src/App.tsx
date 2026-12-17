@@ -229,12 +229,13 @@ function AppShell() {
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         fullWidth
-        maxWidth={settingsTab === 'exercises' ? 'md' : 'xs'}
+        maxWidth={settingsTab === 'exercises' ? 'sm' : 'xs'}
         PaperProps={{
           sx: {
+            mx: { xs: 1.5, sm: 'auto' },
             width: '100%',
             p: 1,
-            maxHeight: '90vh',
+            maxHeight: '86vh',
           }
         }}
       >
@@ -259,7 +260,7 @@ function AppShell() {
           <Tab label="Exercise Manager DB" value="exercises" />
         </Tabs>
 
-        <DialogContent sx={{ overflowY: 'auto', px: settingsTab === 'exercises' ? 1 : 3, py: 2 }}>
+        <DialogContent sx={{ overflowY: 'auto', px: settingsTab === 'exercises' ? 1.5 : 3, py: 1.5 }}>
           {settingsTab === 'general' && (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, bgcolor: 'rgba(255,255,255,0.03)', borderRadius: 3 }}>
@@ -281,11 +282,7 @@ function AppShell() {
             </Box>
           )}
 
-          {settingsTab === 'exercises' && (
-            <Box sx={{ '& > .MuiBox-root': { px: { xs: 1, md: 2 }, pt: 1, pb: 2 } }}>
-              <ExerciseManager />
-            </Box>
-          )}
+          {settingsTab === 'exercises' && <ExerciseManager compact />}
         </DialogContent>
       </Dialog>
 

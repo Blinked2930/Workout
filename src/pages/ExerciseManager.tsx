@@ -53,17 +53,6 @@ type MuscleWeights = Record<string, number>;
 const emptyWeights = (): MuscleWeights =>
   Object.fromEntries(MUSCLE_GROUPS.map(m => [m.key, 0]));
 
-// BULLETPROOF SEARCH: Added optional chaining (?.) so missing data won't crash the app
-function matchesSearch(ex: any, query: string): boolean {
-  if (ex?.isArchived) return false; 
-  if (!query) return true;
-  const q = query.toLowerCase();
-  if (ex?.name?.toLowerCase().includes(q)) return true;
-  if (ex?.subcategory?.toLowerCase().includes(q)) return true;
-  if (ex?.category?.toLowerCase().includes(q)) return true;
-  return false;
-}
-
 // ── Sub-components ─────────────────────────────────────────────────────────
 function MuscleWeightRow({ muscle, value, onChange }: {
   muscle: typeof MUSCLE_GROUPS[0]; value: number; onChange: (v: number) => void;
@@ -130,9 +119,7 @@ function ExerciseDialog({ exercise, open, onClose, onSave }: {
       </DialogTitle>
 
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, pt: 1 }}>
-        
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 3 }}>
-          {/* Left Column: Basic Info */}
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
             <TextField
               label="Exercise name" size="small" fullWidth
@@ -186,7 +173,6 @@ function ExerciseDialog({ exercise, open, onClose, onSave }: {
             )}
           </Box>
 
-          {/* Right Column: Muscle Contributions */}
           <Box>
             <Typography sx={{ fontSize: '0.72rem', fontWeight: 700, color: 'text.secondary', mb: 0.5, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
               Muscle Group Contributions
@@ -194,7 +180,6 @@ function ExerciseDialog({ exercise, open, onClose, onSave }: {
             <Typography sx={{ fontSize: '0.72rem', color: 'text.secondary', mb: 1.5 }}>
               How much does each muscle group count per set? Full = 1 set, Half = 0.5, etc.
             </Typography>
-            {/* Desktop Grid Layout for Sliders */}
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, columnGap: 3, rowGap: 0.5 }}>
               {MUSCLE_GROUPS.map(muscle => (
                 <MuscleWeightRow key={muscle.key} muscle={muscle}
@@ -205,7 +190,6 @@ function ExerciseDialog({ exercise, open, onClose, onSave }: {
             </Box>
           </Box>
         </Box>
-
       </DialogContent>
 
       <DialogActions sx={{ px: 3, pb: 3, gap: 1 }}>
@@ -223,7 +207,7 @@ function ExerciseDialog({ exercise, open, onClose, onSave }: {
 }
 
 // ── Main component ─────────────────────────────────────────────────────────
-export default function ExerciseManager() {
+export default function ExerciseManager({ compact = false }: { compact?: boolean }) {
   const [search, setSearch] = useState('');
   const [filterCat, setFilterCat] = useState('');
   const [addOpen, setAddOpen] = useState(false);
@@ -232,12 +216,10 @@ export default function ExerciseManager() {
   const [exportHubOpen, setExportHubOpen] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
 
-  // Queries
   const exercises = useQuery(api.exercises.getExercises, { category: '' });
   const allLifts = useQuery(api.lifts.getLifts, {});
   const allCardio = useQuery(api.cardio.getCardioSessions, {});
-  
-  // Mutations
+
   const addExercise = useMutation(api.exercises.addExercise);
   const updateExercise = useMutation(api.exercises.updateExercise);
   const archiveExercise = useMutation(api.exercises.archiveExercise);
@@ -252,7 +234,7 @@ export default function ExerciseManager() {
   }, [exercises, search, filterCat]);
 
   const handleAdd = async (data: any) => {
-    await addExercise({ ...data, isBodyweight: false }); 
+    await addExercise({ ...data, isBodyweight: false });
     setAddOpen(false);
     setSuccessMsg('Exercise added! ✅');
   };
@@ -273,14 +255,13 @@ export default function ExerciseManager() {
     finally { setArchiveConfirmId(null); }
   };
 
-  // ── CSV Export Helpers ───────────────────────────────────────────────────
   const downloadCSV = (headers: string[], rows: string[], filename: string) => {
     const uri = 'data:text/csv;charset=utf-8,' + encodeURI([headers.join(','), ...rows].join('\n'));
     const a = document.createElement('a');
     a.href = uri;
     a.download = filename;
-    document.body.appendChild(a); 
-    a.click(); 
+    document.body.appendChild(a);
+    a.click();
     document.body.removeChild(a);
   };
 
@@ -312,116 +293,249 @@ export default function ExerciseManager() {
 
   const exportCardio = () => {
     if (!allCardio?.length) return;
-    const headers = ["Date", "Time", "Movement Type", "Duration (min)", "Distance (mi)", "RPE", "Zone", "Notes"];
-    const rows = [...allCardio].sort((a,b) => a.timestamp - b.timestamp).map(s => {
+    const headers = ['Date', 'Time', 'Movement Type', 'Duration (min)', 'Distance (mi)', 'RPE', 'Zone', 'Notes'];
+    const rows = [...allCardio].sort((a, b) => a.timestamp - b.timestamp).map(s => {
       const d = new Date(s.timestamp);
       return [
         format(d, 'yyyy-MM-dd'), format(d, 'HH:mm:ss'),
         s.movementType, s.duration, s.distance || '',
-        s.rpe || '', s.zone || '', `"${s.notes || ''}"`
+        s.rpe || '', s.zone || '', `"${s.notes || ''}"`,
       ].join(',');
     });
     downloadCSV(headers, rows, `LiftLog_Cardio_${format(new Date(), 'yyyy-MM-dd')}.csv`);
   };
 
   return (
-    // DESKTOP FIX: Expanded maxWidth to 900 so it can breathe on larger screens.
-    <Box sx={{ px: { xs: 2, md: 4 }, pt: { xs: 3, md: 5 }, pb: 10, maxWidth: { xs: 480, md: 900 }, mx: 'auto' }}>
-      
-      {/* DESKTOP FIX: Responsive Header Row */}
-      <Box sx={{ mb: 4, display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'flex-end' }, gap: 3 }}>
+    <Box
+      sx={
+        compact
+          ? { px: 0.5, pt: 0.5, pb: 1, width: '100%' }
+          : { px: { xs: 2, md: 4 }, pt: { xs: 3, md: 5 }, pb: 10, maxWidth: { xs: 480, md: 900 }, mx: 'auto' }
+      }
+    >
+      {/* Header & Actions */}
+      <Box
+        sx={{
+          mb: compact ? 2 : 4,
+          display: 'flex',
+          flexDirection: compact ? 'row' : { xs: 'column', sm: 'row' },
+          justifyContent: 'space-between',
+          alignItems: compact ? 'center' : { xs: 'flex-start', sm: 'flex-end' },
+          gap: compact ? 1 : 3,
+          flexWrap: 'wrap',
+        }}
+      >
         <Box>
-          <Typography sx={{ fontSize: '0.75rem', fontWeight: 700, color: '#00d4ff', textTransform: 'uppercase', letterSpacing: '0.12em', mb: 0.5 }}>
-            Database
-          </Typography>
-          <Typography variant="h4" sx={{ fontWeight: 800, lineHeight: 1.1 }}>
-            Exercise<br />
-            <Box component="span" sx={{ color: '#00d4ff' }}>Manager 🗂️</Box>
+          {!compact && (
+            <Typography sx={{ fontSize: '0.75rem', fontWeight: 700, color: '#00d4ff', textTransform: 'uppercase', letterSpacing: '0.12em', mb: 0.5 }}>
+              Database
+            </Typography>
+          )}
+          <Typography variant={compact ? 'h6' : 'h4'} sx={{ fontWeight: 800, lineHeight: 1.15 }}>
+            {compact ? (
+              <>
+                Exercises <Box component="span" sx={{ color: '#00d4ff' }}>🗂️</Box>
+              </>
+            ) : (
+              <>
+                Exercise<br />
+                <Box component="span" sx={{ color: '#00d4ff' }}>Manager 🗂️</Box>
+              </>
+            )}
           </Typography>
         </Box>
 
-        <Box sx={{ display: 'flex', gap: 1.5, width: { xs: '100%', sm: 'auto' } }}>
-          <Button variant="outlined" onClick={() => setExportHubOpen(true)}
-            sx={{ flex: { xs: 1, sm: 'none' }, borderColor: 'rgba(255,255,255,0.1)', color: '#fff', py: 1.5, px: 3, fontWeight: 700,
-              '&:hover': { borderColor: '#00d4ff', color: '#00d4ff', bgcolor: 'rgba(0,212,255,0.05)' } }}>
-            Export 📥
+        <Box sx={{ display: 'flex', gap: 1, width: compact ? 'auto' : { xs: '100%', sm: 'auto' } }}>
+          <Button
+            variant="outlined"
+            size="small"
+            onClick={() => setExportHubOpen(true)}
+            startIcon={<DownloadIcon sx={{ fontSize: '0.95rem' }} />}
+            sx={{
+              flex: compact ? 'none' : { xs: 1, sm: 'none' },
+              borderColor: 'rgba(255,255,255,0.12)',
+              color: '#fff',
+              py: compact ? 0.75 : 1.5,
+              px: compact ? 1.5 : 3,
+              fontSize: compact ? '0.78rem' : '0.9rem',
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
+              '&:hover': { borderColor: '#00d4ff', color: '#00d4ff', bgcolor: 'rgba(0,212,255,0.05)' },
+            }}
+          >
+            Export
           </Button>
-          <Button variant="contained" onClick={() => setAddOpen(true)} startIcon={<AddIcon />}
-            sx={{ flex: { xs: 1, sm: 'none' }, py: 1.5, px: 3, fontWeight: 800,
-              background: 'linear-gradient(135deg, #b06aff 0%, #7b35cc 100%)', boxShadow: '0 8px 32px rgba(176,106,255,0.3)' }}>
-            Add New
+          <Button
+            variant="contained"
+            size="small"
+            onClick={() => setAddOpen(true)}
+            startIcon={<AddIcon sx={{ fontSize: '0.95rem' }} />}
+            sx={{
+              flex: compact ? 'none' : { xs: 1, sm: 'none' },
+              py: compact ? 0.75 : 1.5,
+              px: compact ? 1.5 : 3,
+              fontSize: compact ? '0.78rem' : '0.9rem',
+              fontWeight: 800,
+              whiteSpace: 'nowrap',
+              background: 'linear-gradient(135deg, #b06aff 0%, #7b35cc 100%)',
+              boxShadow: compact ? 'none' : '0 8px 32px rgba(176,106,255,0.3)',
+            }}
+          >
+            Add
           </Button>
         </Box>
       </Box>
 
-      {/* DESKTOP FIX: Responsive Search and Filters Row */}
-      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 2, mb: 3 }}>
-        <TextField size="small" placeholder="Search exercises..."
-          value={search} onChange={e => setSearch(e.target.value)}
-          InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon sx={{ fontSize: '1rem', color: 'text.secondary' }} /></InputAdornment> }}
-          sx={{ flex: 1, '& .MuiOutlinedInput-root': { bgcolor: 'rgba(255,255,255,0.02)' } }}
+      {/* Search & Category Chips */}
+      <Box sx={{ display: 'flex', flexDirection: compact ? 'column' : { xs: 'column', md: 'row' }, gap: 1.5, mb: compact ? 2 : 3 }}>
+        <TextField
+          size="small"
+          placeholder="Search exercises..."
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon sx={{ fontSize: '0.95rem', color: 'text.secondary' }} />
+              </InputAdornment>
+            ),
+          }}
+          sx={{
+            flex: 1,
+            '& .MuiOutlinedInput-root': {
+              bgcolor: 'rgba(255,255,255,0.02)',
+              fontSize: compact ? '0.85rem' : '0.95rem',
+            },
+          }}
         />
 
-        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Chip label="All" onClick={() => setFilterCat('')} size="small"
-            sx={{ cursor: 'pointer', fontWeight: 700, py: 2, px: 1, borderRadius: 2,
+        <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Chip
+            label="All"
+            onClick={() => setFilterCat('')}
+            size="small"
+            sx={{
+              cursor: 'pointer',
+              fontWeight: 700,
+              height: compact ? 26 : 30,
+              fontSize: compact ? '0.72rem' : '0.78rem',
               bgcolor: !filterCat ? 'rgba(0,212,255,0.15)' : 'rgba(255,255,255,0.05)',
               color: !filterCat ? '#00d4ff' : 'text.secondary',
-              border: !filterCat ? '1px solid rgba(0,212,255,0.4)' : '1px solid transparent' }} />
+              border: !filterCat ? '1px solid rgba(0,212,255,0.4)' : '1px solid transparent',
+            }}
+          />
           {CATEGORIES.map(cat => (
-            <Chip key={cat} label={`${CATEGORY_EMOJI[cat]} ${cat}`} size="small"
+            <Chip
+              key={cat}
+              label={`${CATEGORY_EMOJI[cat]} ${cat}`}
               onClick={() => setFilterCat(cat === filterCat ? '' : cat)}
-              sx={{ cursor: 'pointer', fontWeight: 700, py: 2, px: 1, borderRadius: 2,
+              size="small"
+              sx={{
+                cursor: 'pointer',
+                fontWeight: 700,
+                height: compact ? 26 : 30,
+                fontSize: compact ? '0.72rem' : '0.78rem',
                 bgcolor: filterCat === cat ? 'rgba(0,212,255,0.15)' : 'rgba(255,255,255,0.05)',
                 color: filterCat === cat ? '#00d4ff' : 'text.secondary',
-                border: filterCat === cat ? '1px solid rgba(0,212,255,0.4)' : '1px solid transparent' }} />
+                border: filterCat === cat ? '1px solid rgba(0,212,255,0.4)' : '1px solid transparent',
+              }}
+            />
           ))}
         </Box>
       </Box>
 
-      <Typography sx={{ fontSize: '0.72rem', color: 'text.secondary', mb: 1.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-        {filtered.length} exercise{filtered.length !== 1 ? 's' : ''} Database
+      <Typography
+        sx={{
+          fontSize: '0.68rem',
+          color: 'text.secondary',
+          mb: 1,
+          fontWeight: 700,
+          textTransform: 'uppercase',
+          letterSpacing: '0.06em',
+        }}
+      >
+        {filtered.length} exercise{filtered.length !== 1 ? 's' : ''}
       </Typography>
 
-      <Paper sx={{ borderRadius: 3, overflow: 'hidden', mb: 4, bgcolor: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)' }}>
+      <Paper
+        sx={{
+          borderRadius: 2.5,
+          overflow: 'hidden',
+          mb: compact ? 1 : 4,
+          bgcolor: 'rgba(255,255,255,0.02)',
+          border: '1px solid rgba(255,255,255,0.06)',
+        }}
+      >
         <List dense disablePadding>
           {filtered.map((ex, i) => (
             <React.Fragment key={ex._id}>
               {i > 0 && <Divider sx={{ borderColor: 'rgba(255,255,255,0.05)' }} />}
-              <ListItemButton onClick={() => setEditExercise(ex)}
-                sx={{ 
-                  py: 2, px: 3, 
-                  display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, 
-                  alignItems: { xs: 'flex-start', sm: 'center' }, gap: { xs: 1.5, sm: 2 },
-                  '&:hover': { bgcolor: 'rgba(255,255,255,0.04)' } 
-                }}>
-                
-                {/* Left Side: Name and Categories */}
-                <Box sx={{ flex: 1 }}>
-                  <Typography sx={{ fontSize: '1.05rem', fontWeight: 800 }}>{ex.name}</Typography>
-                  <Box sx={{ display: 'flex', gap: 1, mt: 0.5, flexWrap: 'wrap' }}>
-                    <Chip label={`${CATEGORY_EMOJI[ex.category] ?? ''} ${ex.category}`} size="small"
-                      sx={{ fontSize: '0.65rem', height: 20, bgcolor: 'rgba(0,212,255,0.1)', color: '#00d4ff', fontWeight: 700 }} />
+              <ListItemButton
+                onClick={() => setEditExercise(ex)}
+                sx={{
+                  py: compact ? 1.15 : 2,
+                  px: compact ? 1.5 : 3,
+                  pr: compact ? 4.5 : undefined,
+                  display: 'flex',
+                  flexDirection: compact ? 'column' : { xs: 'column', sm: 'row' },
+                  alignItems: compact ? 'flex-start' : { xs: 'flex-start', sm: 'center' },
+                  justifyContent: 'space-between',
+                  gap: compact ? 0.6 : { xs: 1.5, sm: 2 },
+                  position: 'relative',
+                  '&:hover': { bgcolor: 'rgba(255,255,255,0.04)' },
+                }}
+              >
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography sx={{ fontSize: compact ? '0.92rem' : '1.05rem', fontWeight: 700, lineHeight: 1.25 }}>
+                    {ex.name}
+                  </Typography>
+                  <Box sx={{ display: 'flex', gap: 0.6, mt: 0.5, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <Chip
+                      label={`${CATEGORY_EMOJI[ex.category] ?? ''} ${ex.category}`}
+                      size="small"
+                      sx={{ fontSize: '0.62rem', height: 18, bgcolor: 'rgba(0,212,255,0.1)', color: '#00d4ff', fontWeight: 700 }}
+                    />
                     {ex.subcategory && (
-                      <Chip label={ex.subcategory} size="small"
-                        sx={{ fontSize: '0.65rem', height: 20, bgcolor: 'rgba(255,255,255,0.06)', color: 'text.secondary', fontWeight: 600 }} />
+                      <Chip
+                        label={ex.subcategory}
+                        size="small"
+                        sx={{ fontSize: '0.62rem', height: 18, bgcolor: 'rgba(255,255,255,0.06)', color: 'text.secondary', fontWeight: 600 }}
+                      />
                     )}
+                    {compact &&
+                      Object.entries((ex.muscleWeights as any) ?? {})
+                        .filter(([, v]) => (v as number) > 0)
+                        .slice(0, 2)
+                        .map(([k, v]) => (
+                          <Chip
+                            key={k}
+                            label={`${k} ×${v}`}
+                            size="small"
+                            sx={{ fontSize: '0.6rem', height: 18, bgcolor: 'rgba(255,255,255,0.04)', color: 'text.secondary', fontWeight: 600 }}
+                          />
+                        ))}
                   </Box>
                 </Box>
 
-                {/* Right Side: Muscle Weights (Pushed right on desktop) */}
-                <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', justifyContent: { xs: 'flex-start', sm: 'flex-end' }, minWidth: { sm: '200px' } }}>
-                   {Object.entries((ex.muscleWeights as any) ?? {}).filter(([, v]) => (v as number) > 0).slice(0, 3).map(([k, v]) => (
-                     <Chip key={k} label={`${k} ×${v}`} size="small"
-                       sx={{ fontSize: '0.65rem', height: 20, bgcolor: 'rgba(255,255,255,0.05)', color: 'text.secondary', fontWeight: 600 }} />
-                   ))}
-                </Box>
+                {!compact && (
+                  <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', justifyContent: { xs: 'flex-start', sm: 'flex-end' }, minWidth: { sm: '200px' } }}>
+                    {Object.entries((ex.muscleWeights as any) ?? {}).filter(([, v]) => (v as number) > 0).slice(0, 3).map(([k, v]) => (
+                      <Chip key={k} label={`${k} ×${v}`} size="small"
+                        sx={{ fontSize: '0.65rem', height: 20, bgcolor: 'rgba(255,255,255,0.05)', color: 'text.secondary', fontWeight: 600 }} />
+                    ))}
+                  </Box>
+                )}
 
-                {/* Archive Button */}
-                <IconButton size="small"
+                <IconButton
+                  size="small"
                   onClick={e => { e.stopPropagation(); setArchiveConfirmId(ex._id); }}
-                  sx={{ position: { xs: 'absolute', sm: 'relative' }, top: { xs: 12, sm: 'auto' }, right: { xs: 12, sm: 'auto' }, opacity: 0.4, '&:hover': { opacity: 1, color: '#ffb800' } }}>
-                  <ArchiveIcon sx={{ fontSize: '1.1rem' }} />
+                  sx={
+                    compact
+                      ? { position: 'absolute', top: '50%', right: 6, transform: 'translateY(-50%)', opacity: 0.45, '&:hover': { opacity: 1, color: '#ffb800' } }
+                      : { position: { xs: 'absolute', sm: 'relative' }, top: { xs: 12, sm: 'auto' }, right: { xs: 12, sm: 'auto' }, opacity: 0.4, '&:hover': { opacity: 1, color: '#ffb800' } }
+                  }
+                >
+                  <ArchiveIcon sx={{ fontSize: compact ? '0.95rem' : '1.1rem' }} />
                 </IconButton>
               </ListItemButton>
             </React.Fragment>
@@ -429,11 +543,9 @@ export default function ExerciseManager() {
         </List>
       </Paper>
 
-      {/* Dialogs */}
       <ExerciseDialog open={addOpen} onClose={() => setAddOpen(false)} onSave={handleAdd} />
       <ExerciseDialog open={!!editExercise} exercise={editExercise} onClose={() => setEditExercise(null)} onSave={handleEdit} />
 
-      {/* Archive confirm */}
       <Dialog open={!!archiveConfirmId} onClose={() => setArchiveConfirmId(null)}
         PaperProps={{ sx: { borderRadius: 4, p: 1, maxWidth: 320, textAlign: 'center', border: '1px solid rgba(255, 184, 0, 0.3)', background: 'linear-gradient(180deg, #1a1b1f 0%, #12141a 100%)' } }}>
         <DialogTitle sx={{ fontWeight: 800, color: '#ffb800', pb: 1 }}>Archive Exercise?</DialogTitle>
@@ -451,7 +563,6 @@ export default function ExerciseManager() {
         </DialogActions>
       </Dialog>
 
-      {/* Export Hub Dialog */}
       <Dialog open={exportHubOpen} onClose={() => setExportHubOpen(false)}
         PaperProps={{ sx: { borderRadius: 4, p: 1, maxWidth: 320, textAlign: 'center', border: '1px solid rgba(0, 212, 255, 0.3)', background: 'linear-gradient(180deg, #1a1b1f 0%, #12141a 100%)' } }}>
         <DialogTitle sx={{ fontWeight: 800, color: '#00d4ff', pb: 1, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 1 }}>
