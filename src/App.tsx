@@ -1,10 +1,11 @@
 // src/App.tsx
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
-import {
-  ThemeProvider, createTheme, CssBaseline, Box, BottomNavigation,
-  BottomNavigationAction, Paper, Typography, Button, Dialog,
-  DialogTitle, DialogContent, IconButton, Divider
+import { 
+  ThemeProvider, createTheme, CssBaseline, Box, BottomNavigation, 
+  BottomNavigationAction, Paper, Typography, Button, Dialog, 
+  DialogTitle, DialogContent, IconButton, Drawer, List, ListItemButton, 
+  ListItemIcon, ListItemText 
 } from '@mui/material';
 import SettingsIcon from '@mui/icons-material/Settings';
 import Home from './pages/Home';
@@ -76,13 +77,13 @@ export const theme = createTheme({
         root: {
           color: '#555566',
           '&.Mui-selected': { color: '#00d4ff' },
-          minWidth: '48px',
-          padding: '8px 2px',
+          minWidth: '50px',
+          padding: '8px 0px',
         },
         label: {
           fontFamily: '"Barlow", sans-serif',
           fontWeight: 700,
-          fontSize: '0.7rem !important',
+          fontSize: '0.72rem !important',
           marginTop: '4px',
         },
       },
@@ -121,11 +122,10 @@ export const theme = createTheme({
 });
 
 const NAV_HUBS = [
-  { label: 'Lifts', emoji: '💪', path: '/' },
-  { label: 'Cardio', emoji: '🏃', path: '/cardio' },
-  { label: 'Build', emoji: '🏗️', path: '/manual' },
-  { label: 'Progress', emoji: '📈', path: '/progress' },
-  { label: 'Volume', emoji: '📊', path: '/volume' },
+  { label: 'Log', emoji: '💪', id: 'log_menu' },
+  { label: 'Train', emoji: '🏗️', path: '/manual' },
+  { label: 'Stats', emoji: '📈', id: 'stats_menu' },
+  { label: 'DB', emoji: '🗂️', path: '/exercises' },
 ];
 
 function DemoModal() {
@@ -186,28 +186,37 @@ function AppShell() {
   const navigate = useNavigate();
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [activeMenu, setActiveMenu] = useState<'log_menu' | 'stats_menu' | null>(null);
   const { unit, toggleUnit } = useUnit();
 
   const getActiveHubIndex = () => {
     const path = location.pathname;
-    if (path === '/') return 0;
-    if (path === '/cardio') return 1;
-    if (path === '/manual') return 2;
-    if (path === '/progress') return 3;
-    if (path === '/volume') return 4;
-    return false;
+    if (path === '/' || path === '/cardio') return 0;
+    if (path === '/manual') return 1;
+    if (path === '/progress' || path === '/volume') return 2;
+    if (path === '/exercises') return 3;
+    return 0;
   };
 
   const handleNavClick = (index: number) => {
     const hub = NAV_HUBS[index];
-    if (hub?.path) {
+    if (hub.path) {
       navigate(hub.path);
+    } else if (hub.id) {
+      setActiveMenu(hub.id as any);
     }
   };
 
-  const handleOpenExerciseDB = () => {
-    setSettingsOpen(false);
-    navigate('/exercises');
+  const handleMenuSelect = (path: string) => {
+    setActiveMenu(null);
+    navigate(path);
+  };
+
+  const drawerItemStyle = {
+    borderRadius: 3, mb: 1,
+    bgcolor: 'rgba(255,255,255,0.03)',
+    border: '1px solid rgba(255,255,255,0.05)',
+    '&:hover': { bgcolor: 'rgba(255,255,255,0.05)' },
   };
 
   return (
@@ -222,27 +231,15 @@ function AppShell() {
       </IconButton>
 
       {/* Global Settings Modal */}
-      <Dialog open={settingsOpen} onClose={() => setSettingsOpen(false)} PaperProps={{ sx: { maxWidth: 360, width: '100%', p: 2 } }}>
+      <Dialog open={settingsOpen} onClose={() => setSettingsOpen(false)} PaperProps={{ sx: { maxWidth: 350, width: '100%', p: 2 } }}>
         <DialogTitle sx={{ fontWeight: 800, textAlign: 'center' }}>Global Settings</DialogTitle>
-        <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, bgcolor: 'rgba(255,255,255,0.03)', borderRadius: 3 }}>
+        <DialogContent>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 2, p: 2, bgcolor: 'rgba(255,255,255,0.03)', borderRadius: 3 }}>
             <Typography sx={{ fontWeight: 600 }}>Weight Unit</Typography>
             <Button variant="contained" onClick={toggleUnit} sx={{ bgcolor: '#00d4ff', color: '#000', minWidth: 80 }}>
               {unit.toUpperCase()}
             </Button>
           </Box>
-
-          <Divider sx={{ borderColor: 'rgba(255,255,255,0.06)' }} />
-
-          <Button
-            fullWidth
-            variant="outlined"
-            onClick={handleOpenExerciseDB}
-            sx={{ py: 1.4, borderColor: 'rgba(0, 212, 255, 0.35)', color: '#00d4ff', justifyContent: 'space-between', px: 2 }}
-          >
-            <span>🗂️ Exercise Database</span>
-            <span>➔</span>
-          </Button>
         </DialogContent>
       </Dialog>
 
@@ -258,18 +255,48 @@ function AppShell() {
         </Routes>
       </Box>
 
-      {/* BOTTOM NAVIGATION (5 HUBS) */}
+      {/* BOTTOM NAVIGATION (4 HUBS) */}
       <Paper elevation={0} sx={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 100, borderRadius: 0 }}>
-        <BottomNavigation showLabels value={getActiveHubIndex()} onChange={(_, v) => handleNavClick(v)}>
+        <BottomNavigation value={getActiveHubIndex()} onChange={(_, v) => handleNavClick(v)}>
           {NAV_HUBS.map(item => (
             <BottomNavigationAction
               key={item.label}
               label={item.label}
-              icon={<Box sx={{ fontSize: '1.55rem', lineHeight: 1 }}>{item.emoji}</Box>}
+              icon={<Box sx={{ fontSize: '1.6rem', lineHeight: 1 }}>{item.emoji}</Box>}
             />
           ))}
         </BottomNavigation>
       </Paper>
+
+      {/* LOG DRAWER MENU */}
+      <Drawer anchor="bottom" open={activeMenu === 'log_menu'} onClose={() => setActiveMenu(null)} PaperProps={{ sx: { bgcolor: '#16171a', borderRadius: '24px 24px 0 0', p: 2 } }}>
+        <Typography sx={{ fontWeight: 800, textAlign: 'center', color: '#00d4ff', mb: 2, textTransform: 'uppercase', letterSpacing: '0.1em' }}>Log Activity</Typography>
+        <List>
+          <ListItemButton onClick={() => handleMenuSelect('/')} sx={drawerItemStyle}>
+            <ListItemIcon sx={{ fontSize: '1.5rem', minWidth: 40 }}>💪</ListItemIcon>
+            <ListItemText primary="Lift Logs" secondary="Record sets and reps" primaryTypographyProps={{ fontWeight: 700 }} />
+          </ListItemButton>
+          <ListItemButton onClick={() => handleMenuSelect('/cardio')} sx={drawerItemStyle}>
+            <ListItemIcon sx={{ fontSize: '1.5rem', minWidth: 40 }}>🏃</ListItemIcon>
+            <ListItemText primary="Cardio Logs" secondary="Record distance and duration" primaryTypographyProps={{ fontWeight: 700 }} />
+          </ListItemButton>
+        </List>
+      </Drawer>
+
+      {/* STATS DRAWER MENU */}
+      <Drawer anchor="bottom" open={activeMenu === 'stats_menu'} onClose={() => setActiveMenu(null)} PaperProps={{ sx: { bgcolor: '#16171a', borderRadius: '24px 24px 0 0', p: 2 } }}>
+        <Typography sx={{ fontWeight: 800, textAlign: 'center', color: '#00d4ff', mb: 2, textTransform: 'uppercase', letterSpacing: '0.1em' }}>View Statistics</Typography>
+        <List>
+          <ListItemButton onClick={() => handleMenuSelect('/progress')} sx={drawerItemStyle}>
+            <ListItemIcon sx={{ fontSize: '1.5rem', minWidth: 40 }}>📈</ListItemIcon>
+            <ListItemText primary="Progress Charts" secondary="Analyze lift history over time" primaryTypographyProps={{ fontWeight: 700 }} />
+          </ListItemButton>
+          <ListItemButton onClick={() => handleMenuSelect('/volume')} sx={drawerItemStyle}>
+            <ListItemIcon sx={{ fontSize: '1.5rem', minWidth: 40 }}>📊</ListItemIcon>
+            <ListItemText primary="Volume Tracker" secondary="Track weekly sets per muscle" primaryTypographyProps={{ fontWeight: 700 }} />
+          </ListItemButton>
+        </List>
+      </Drawer>
     </Box>
   );
 }

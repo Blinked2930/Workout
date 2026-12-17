@@ -7,7 +7,7 @@ export default defineSchema({
     category: v.string(),          
     subcategory: v.optional(v.string()), 
     isBodyweight: v.boolean(),
-    isArchived: v.optional(v.boolean()),
+    isArchived: v.optional(v.boolean()), // Added back so we can safely archive exercises!
     muscleWeights: v.object({      
       chest: v.optional(v.number()),
       shoulders: v.optional(v.number()),
@@ -30,7 +30,7 @@ export default defineSchema({
     exerciseName: v.string(),
     category: v.string(),
     subcategory: v.optional(v.string()),
-    equipmentType: v.optional(v.string()),
+    equipmentType: v.optional(v.string()), // "Barbell" | "Dumbbell" | "Kettlebell" | "Machine/Cable" | "Bodyweight" | "Other"
     weight: v.number(),            
     addedWeight: v.optional(v.number()), 
     reps: v.number(),
@@ -48,21 +48,10 @@ export default defineSchema({
     duration: v.number(),          
     distance: v.optional(v.number()),
     rpe: v.optional(v.number()),
-    zone: v.string(), // "Zone 1" | "Zone 2" | "Zone 3" | "Zone 4" | "Zone 5" | "Anaerobic"              
+    zone: v.string(),              
     notes: v.optional(v.string()),
-    // Rich HR & Webhook Sync Fields
-    externalId: v.optional(v.string()),
-    source: v.optional(v.string()),
-    avgHeartRate: v.optional(v.number()),
-    maxHeartRate: v.optional(v.number()),
-    zone1Minutes: v.optional(v.number()),
-    zone2Minutes: v.optional(v.number()),
-    zone3Minutes: v.optional(v.number()),
-    zone4Minutes: v.optional(v.number()),
-    zone5Minutes: v.optional(v.number()),
   }).index("by_timestamp", ["timestamp"])
-    .index("by_zone", ["zone"])
-    .index("by_externalId", ["externalId"]),
+    .index("by_zone", ["zone"]),
 
   weeklyGoals: defineTable({
     muscleGroup: v.string(),
