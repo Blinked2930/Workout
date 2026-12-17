@@ -178,7 +178,6 @@ export default function Manual() {
     else localStorage.removeItem('manual_workout');
   }, [workoutData]);
 
-  // Sync per-exercise last logged equipment once lifts load
   useEffect(() => {
     if (!allLiftsDB.length || !selectedExercisesList.length) return;
     setSetupEquipment(prev => {
@@ -409,7 +408,6 @@ export default function Manual() {
       .filter(l => toDayKey(l.timestamp || Date.now()) === dayKey)
       .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
 
-    // Distinct exercise occurrences on that day (in chronological order)
     const sessionExercises: Array<{
       exerciseName: string;
       equipment: string;
@@ -453,7 +451,6 @@ export default function Manual() {
       muscleGroupOrderInWorkout = sameMuscleEarlierOrEqual.length > 0 ? sameMuscleEarlierOrEqual.length : null;
     }
 
-    // Aggregate sets logged on that same day for the exact same exercise & equipment
     const sameExerciseDayLifts = dayLifts.filter(
       l =>
         String(l?.exerciseName || '').trim().toLowerCase() === exerciseName.trim().toLowerCase() &&
@@ -495,12 +492,12 @@ export default function Manual() {
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         {recentE1RM_Display && recentE1RM_Display > 0 ? (
-          <Paper
+          <Box
             sx={{
               p: 2,
               mt: 1,
-              bgcolor: 'rgba(0,0,0,0.3)',
-              borderRadius: 1.5,
+              bgcolor: 'rgba(0,0,0,0.28)',
+              borderRadius: 1,
               display: 'flex',
               justifyContent: 'center',
               gap: 2,
@@ -523,16 +520,16 @@ export default function Manual() {
                 Target (8 Reps)
               </Typography>
             </Box>
-          </Paper>
+          </Box>
         ) : (
-          <Paper sx={{ p: 1.5, mt: 1, bgcolor: 'rgba(0,0,0,0.2)', borderRadius: 1.5, textAlign: 'center' }}>
+          <Box sx={{ p: 1.5, mt: 1, bgcolor: 'rgba(0,0,0,0.18)', borderRadius: 1, textAlign: 'center' }}>
             <Typography sx={{ fontStyle: 'italic', color: 'text.secondary', fontSize: '0.8rem' }}>
               Set baseline lift to generate targets.
             </Typography>
-          </Paper>
+          </Box>
         )}
 
-        <Box sx={{ bgcolor: 'rgba(0,0,0,0.2)', borderRadius: 1.5, p: 1.5 }}>
+        <Box sx={{ bgcolor: 'rgba(0,0,0,0.18)', borderRadius: 1, p: 1.5 }}>
           {history.length > 0 ? (
             history.map((lift, i) => {
               const ctx = getWorkoutContextForLift(lift, exerciseName, equipment);
@@ -543,15 +540,15 @@ export default function Manual() {
                     ? 'BW'
                     : 'Unlabeled';
 
-              const contextParts: string[] = [];
+              const sideNoteParts: string[] = [];
               if (ctx.exerciseNumberInWorkout) {
-                contextParts.push(`Exercise #${ctx.exerciseNumberInWorkout} in workout`);
+                sideNoteParts.push(`ex #${ctx.exerciseNumberInWorkout} in workout`);
               }
               if (ctx.muscleGroupOrderInWorkout && ctx.muscleGroupLabel) {
-                contextParts.push(`#${ctx.muscleGroupOrderInWorkout} ${ctx.muscleGroupLabel} in workout`);
+                sideNoteParts.push(`#${ctx.muscleGroupOrderInWorkout} ${ctx.muscleGroupLabel}`);
               }
               if (ctx.dayLogCount > 1) {
-                contextParts.push(`${ctx.totalDaySets} total sets that day`);
+                sideNoteParts.push(`${ctx.totalDaySets} sets that day`);
               }
 
               return (
@@ -560,22 +557,22 @@ export default function Manual() {
                   sx={{
                     display: 'flex',
                     flexDirection: 'column',
-                    py: 0.65,
+                    py: 0.55,
                     borderBottom: i < history.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none',
                   }}
                 >
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 1.5 }}>
-                    <Typography variant="body2" sx={{ color: i === 0 ? '#00e096' : '#9a9aaa', fontWeight: i === 0 ? 700 : 500 }}>
+                    <Typography variant="body2" sx={{ color: i === 0 ? '#00e096' : '#8a8a9a' }}>
                       {weightText} × {lift.reps} reps × {ctx.setsInEntry} {ctx.setsInEntry === 1 ? 'set' : 'sets'}
                     </Typography>
-                    <Typography variant="body2" sx={{ color: '#6b6b7d', flexShrink: 0 }}>
+                    <Typography variant="body2" sx={{ color: '#555566', flexShrink: 0 }}>
                       {new Date(lift.timestamp).toLocaleDateString()}
                     </Typography>
                   </Box>
 
-                  {contextParts.length > 0 && (
-                    <Typography variant="caption" sx={{ color: '#00d4ff', fontWeight: 600, mt: 0.25 }}>
-                      {contextParts.join(' · ')}
+                  {sideNoteParts.length > 0 && (
+                    <Typography variant="body2" sx={{ color: '#555566', mt: 0.15 }}>
+                      {sideNoteParts.join(' · ')}
                     </Typography>
                   )}
 
@@ -596,7 +593,7 @@ export default function Manual() {
             fullWidth
             size="small"
             onClick={navToProgress}
-            sx={{ mt: 1.5, color: '#00e096', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', pt: 1 }}
+            sx={{ mt: 1.5, color: '#00e096', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', pt: 1, borderRadius: 3 }}
           >
             Full Progress Chart 📈
           </Button>
@@ -619,14 +616,14 @@ export default function Manual() {
             </Typography>
           </Box>
           {phase === 'WORKOUT' && (
-            <Button size="small" color="error" onClick={clearSession} sx={{ borderRadius: 1.5 }}>
+            <Button size="small" color="error" onClick={clearSession} sx={{ borderRadius: 3 }}>
               End Session
             </Button>
           )}
         </Box>
 
         {phase === 'SETUP' && (
-          <Paper sx={{ p: 3, borderRadius: 2, display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+          <Paper sx={{ p: 3, borderRadius: 1.5, display: 'flex', flexDirection: 'column', gap: 2.5 }}>
             <TextField
               fullWidth
               size="small"
@@ -646,14 +643,14 @@ export default function Manual() {
               <Chip
                 label="All Patterns"
                 onClick={() => { setActiveCategory('All'); setActiveSubcategory('All'); }}
-                sx={{ borderRadius: 1.5, fontWeight: 700, bgcolor: activeCategory === 'All' ? 'rgba(0, 224, 150, 0.2)' : 'transparent' }}
+                sx={{ fontWeight: 700, bgcolor: activeCategory === 'All' ? 'rgba(0, 224, 150, 0.2)' : 'transparent' }}
               />
               {categories.map(cat => (
                 <Chip
                   key={cat}
                   label={cat}
                   onClick={() => { setActiveCategory(cat); setActiveSubcategory('All'); }}
-                  sx={{ borderRadius: 1.5, fontWeight: 700, bgcolor: activeCategory === cat ? 'rgba(0, 224, 150, 0.2)' : 'transparent' }}
+                  sx={{ fontWeight: 700, bgcolor: activeCategory === cat ? 'rgba(0, 224, 150, 0.2)' : 'transparent' }}
                 />
               ))}
             </Box>
@@ -664,7 +661,7 @@ export default function Manual() {
                   size="small"
                   label="All Muscles"
                   onClick={() => setActiveSubcategory('All')}
-                  sx={{ borderRadius: 1.5, fontWeight: 600, py: 1.5, bgcolor: activeSubcategory === 'All' ? 'rgba(0, 212, 255, 0.15)' : 'rgba(255,255,255,0.03)' }}
+                  sx={{ fontWeight: 600, py: 1.5, bgcolor: activeSubcategory === 'All' ? 'rgba(0, 212, 255, 0.15)' : 'rgba(255,255,255,0.03)' }}
                 />
                 {subcategories.map(sub => (
                   <Chip
@@ -672,7 +669,7 @@ export default function Manual() {
                     size="small"
                     label={sub}
                     onClick={() => setActiveSubcategory(sub)}
-                    sx={{ borderRadius: 1.5, fontWeight: 600, py: 1.5, bgcolor: activeSubcategory === sub ? 'rgba(0, 212, 255, 0.15)' : 'rgba(255,255,255,0.03)' }}
+                    sx={{ fontWeight: 600, py: 1.5, bgcolor: activeSubcategory === sub ? 'rgba(0, 212, 255, 0.15)' : 'rgba(255,255,255,0.03)' }}
                   />
                 ))}
               </Box>
@@ -684,23 +681,13 @@ export default function Manual() {
                   Select Exercises
                 </Typography>
                 {selectedExercisesList.length > 0 && (
-                  <Box
-                    sx={{
-                      px: 1.25,
-                      py: 0.35,
-                      borderRadius: 1.5,
-                      bgcolor: 'rgba(0, 224, 150, 0.16)',
-                      color: '#00e096',
-                      fontSize: '0.72rem',
-                      fontWeight: 800,
-                    }}
-                  >
-                    {selectedExercisesList.length} Selected
-                  </Box>
+                  <Typography sx={{ fontSize: '0.72rem', color: '#00e096', fontWeight: 700 }}>
+                    {selectedExercisesList.length} selected
+                  </Typography>
                 )}
               </Box>
 
-              <Box sx={{ maxHeight: 380, overflowY: 'auto', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 1.5 }}>
+              <Box sx={{ maxHeight: 380, overflowY: 'auto', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 1 }}>
                 {displayedExercises.map((ex, idx) => {
                   const safeName = String(ex?.name || 'Unnamed Exercise');
                   const isSelected = selectedExercisesList.includes(safeName);
@@ -716,16 +703,16 @@ export default function Manual() {
                         justifyContent: 'space-between',
                         gap: 1,
                         p: 1.5,
-                        borderBottom: '1px solid rgba(255,255,255,0.03)',
+                        borderBottom: '1px solid rgba(255,255,255,0.04)',
                         cursor: 'pointer',
                         bgcolor: isSelected ? 'rgba(0,224,150,0.05)' : 'transparent',
                       }}
                     >
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flex: 1, minWidth: 0 }}>
-                        <IconButton size="small" sx={{ color: isSelected ? '#00e096' : 'rgba(255,255,255,0.3)', p: 0 }}>
+                        <IconButton size="small" sx={{ color: isSelected ? '#00e096' : 'rgba(255,255,255,0.3)', p: 0, flexShrink: 0 }}>
                           {isSelected ? <CheckBoxIcon /> : <CheckBoxOutlineBlankIcon />}
                         </IconButton>
-                        <Typography sx={{ fontWeight: isSelected ? 700 : 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <Typography sx={{ fontWeight: isSelected ? 700 : 500, wordBreak: 'break-word' }}>
                           {safeName}
                         </Typography>
                       </Box>
@@ -737,7 +724,7 @@ export default function Manual() {
                             value={currentEq}
                             onClick={(e) => e.stopPropagation()}
                             onChange={(e) => setSetupEquipment(prev => ({ ...prev, [safeName]: e.target.value }))}
-                            sx={{ height: 30, fontSize: '0.75rem', borderRadius: 1.5, minWidth: 124, bgcolor: 'rgba(255,255,255,0.08)', '& fieldset': { border: 'none' } }}
+                            sx={{ height: 30, fontSize: '0.75rem', borderRadius: 3, minWidth: 124, bgcolor: 'rgba(255,255,255,0.08)', '& fieldset': { border: 'none' } }}
                           >
                             {EQUIPMENT_TYPES.map(eq => (
                               <MenuItem key={eq.value} value={eq.value} sx={{ fontSize: '0.8rem' }}>
@@ -766,7 +753,7 @@ export default function Manual() {
               size="large"
               onClick={handleStartWorkout}
               disabled={selectedExercisesList.length === 0}
-              sx={{ py: 1.8, bgcolor: '#00e096', color: '#000', fontWeight: 800, borderRadius: 2 }}
+              sx={{ py: 1.8, bgcolor: '#00e096', color: '#000', fontWeight: 800, borderRadius: 3 }}
             >
               Start Workout 💪
             </Button>
@@ -774,10 +761,13 @@ export default function Manual() {
         )}
 
         {phase === 'WORKOUT' && workoutData && (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-            <Typography variant="h6" sx={{ fontWeight: 800, color: '#00e096', mb: 0.5 }}>
-              Active Session
-            </Typography>
+          <Box sx={{ display: 'flex', flexDirection: 'column', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 1, overflow: 'hidden' }}>
+            <Box sx={{ px: 2, py: 1.25, borderBottom: '1px solid rgba(255,255,255,0.08)', bgcolor: 'rgba(255,255,255,0.02)' }}>
+              <Typography variant="h6" sx={{ fontWeight: 800, color: '#00e096' }}>
+                Active Session
+              </Typography>
+            </Box>
+
             {workoutData.mainBlock?.map((ex, idx) => {
               const eq = ex.equipment || getLastEquipmentForExercise(ex.name);
               const isDone = !!completedExercises[ex.name];
@@ -798,16 +788,16 @@ export default function Manual() {
               const recentE1RM_Display = computedE1RM > 0 ? Number(toDisplay(computedE1RM)) : 0;
 
               return (
-                <Paper
+                <Box
                   key={ex.name + idx}
                   onClick={() => toggleCellExpand(ex.name)}
                   sx={{
                     p: 2,
-                    borderRadius: 2,
                     cursor: 'pointer',
-                    bgcolor: isDone ? 'rgba(0, 224, 150, 0.05)' : 'rgba(255,255,255,0.03)',
-                    border: '1px solid rgba(255,255,255,0.07)',
+                    borderBottom: '1px solid rgba(255,255,255,0.07)',
+                    bgcolor: isDone ? 'rgba(0, 224, 150, 0.04)' : 'transparent',
                     opacity: isDone ? 0.72 : 1,
+                    '&:hover': { bgcolor: 'rgba(255,255,255,0.02)' },
                   }}
                 >
                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
@@ -818,37 +808,25 @@ export default function Manual() {
                       >
                         {isDone ? <CheckBoxIcon sx={{ fontSize: '1.6rem' }} /> : <CheckBoxOutlineBlankIcon sx={{ fontSize: '1.6rem' }} />}
                       </IconButton>
-                      <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-                          <Typography
-                            sx={{
-                              fontWeight: 700,
-                              textDecoration: isDone ? 'line-through' : 'none',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {ex.name}
-                          </Typography>
+                      <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
+                        <Typography
+                          sx={{
+                            fontWeight: 700,
+                            textDecoration: isDone ? 'line-through' : 'none',
+                            wordBreak: 'break-word',
+                          }}
+                        >
+                          {ex.name}
                           {loggedExercises[ex.name] && (
-                            <Box
+                            <Typography
                               component="span"
-                              sx={{
-                                fontSize: '0.65rem',
-                                fontWeight: 800,
-                                bgcolor: 'rgba(0, 224, 150, 0.16)',
-                                color: '#00e096',
-                                px: 0.85,
-                                py: 0.2,
-                                borderRadius: 1,
-                                flexShrink: 0,
-                              }}
+                              variant="caption"
+                              sx={{ color: '#00e096', fontWeight: 700, ml: 1 }}
                             >
-                              Logged
-                            </Box>
+                              · Logged
+                            </Typography>
                           )}
-                        </Box>
+                        </Typography>
                         <Typography variant="caption" sx={{ color: '#8a8a9a' }}>
                           {eq} | Baseline: {recentE1RM_Display > 0 ? 'Avail.' : 'Set'}
                         </Typography>
@@ -863,7 +841,7 @@ export default function Manual() {
                         size="small"
                         onClick={() => moveExercise(idx, 'up')}
                         disabled={idx === 0}
-                        sx={{ color: 'rgba(255,255,255,0.55)', borderRadius: 1 }}
+                        sx={{ color: 'rgba(255,255,255,0.55)' }}
                       >
                         <KeyboardArrowUpIcon fontSize="small" />
                       </IconButton>
@@ -871,21 +849,21 @@ export default function Manual() {
                         size="small"
                         onClick={() => moveExercise(idx, 'down')}
                         disabled={idx === workoutData.mainBlock.length - 1}
-                        sx={{ color: 'rgba(255,255,255,0.55)', borderRadius: 1 }}
+                        sx={{ color: 'rgba(255,255,255,0.55)' }}
                       >
                         <KeyboardArrowDownIcon fontSize="small" />
                       </IconButton>
                       <IconButton
                         size="small"
                         onClick={() => setSwapTargetIndex(idx)}
-                        sx={{ color: 'rgba(255,255,255,0.55)', borderRadius: 1 }}
+                        sx={{ color: 'rgba(255,255,255,0.55)' }}
                       >
                         <SwapHorizIcon fontSize="small" />
                       </IconButton>
                       <IconButton
                         size="small"
                         onClick={() => setPendingRemoveWorkoutIndex(idx)}
-                        sx={{ color: '#ff4d6d', opacity: 0.75, borderRadius: 1, '&:hover': { opacity: 1 } }}
+                        sx={{ color: '#ff4d6d', opacity: 0.75, '&:hover': { opacity: 1 } }}
                       >
                         <DeleteIcon fontSize="small" />
                       </IconButton>
@@ -893,7 +871,7 @@ export default function Manual() {
                   </Box>
 
                   <Collapse in={expandedCells[ex.name]}>
-                    <Box sx={{ pl: { xs: 1, sm: 4.5 }, pr: 1, pb: 1, pt: 1 }}>
+                    <Box sx={{ pl: { xs: 0.5, sm: 4.5 }, pr: 0.5, pb: 0.5, pt: 1 }}>
                       {renderLiftHistory(ex.name, eq, recentE1RM_Display)}
                       <Box
                         sx={{
@@ -901,10 +879,10 @@ export default function Manual() {
                           justifyContent: 'space-between',
                           alignItems: 'center',
                           mt: 2,
-                          mb: 1,
+                          mb: 0.5,
                           p: 1.5,
-                          bgcolor: 'rgba(0,0,0,0.2)',
-                          borderRadius: 1.5,
+                          bgcolor: 'rgba(0,0,0,0.18)',
+                          borderRadius: 1,
                         }}
                       >
                         <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase' }}>
@@ -915,7 +893,7 @@ export default function Manual() {
                           value={eq}
                           onChange={(e) => updateEquipment(idx, e.target.value)}
                           onClick={(e) => e.stopPropagation()}
-                          sx={{ height: 30, fontSize: '0.8rem', borderRadius: 1.5, bgcolor: 'rgba(255,255,255,0.05)', '& fieldset': { border: 'none' } }}
+                          sx={{ height: 30, fontSize: '0.8rem', borderRadius: 3, bgcolor: 'rgba(255,255,255,0.05)', '& fieldset': { border: 'none' } }}
                         >
                           {EQUIPMENT_TYPES.map(type => (
                             <MenuItem key={type.value} value={type.value} sx={{ fontSize: '0.8rem' }}>
@@ -926,17 +904,21 @@ export default function Manual() {
                       </Box>
                     </Box>
                   </Collapse>
-                </Paper>
+                </Box>
               );
             })}
-            <Button
-              size="small"
-              variant="outlined"
-              onClick={() => setIsAddOpen(true)}
-              sx={{ mt: 1, borderRadius: 1.5, color: '#00e096', borderColor: 'rgba(0, 224, 150, 0.5)' }}
-            >
-              + Add Exercise
-            </Button>
+
+            <Box sx={{ p: 1.5, bgcolor: 'rgba(255,255,255,0.01)' }}>
+              <Button
+                fullWidth
+                size="small"
+                variant="outlined"
+                onClick={() => setIsAddOpen(true)}
+                sx={{ borderRadius: 3, color: '#00e096', borderColor: 'rgba(0, 224, 150, 0.5)' }}
+              >
+                + Add Exercise
+              </Button>
+            </Box>
           </Box>
         )}
 
@@ -957,7 +939,7 @@ export default function Manual() {
                 size="small"
                 label="All Patterns"
                 onClick={() => { setAddCategory('All'); setAddSubcategory('All'); }}
-                sx={{ borderRadius: 1.5, fontWeight: 700, bgcolor: addCategory === 'All' ? 'rgba(0,224,150,0.2)' : 'transparent' }}
+                sx={{ fontWeight: 700, bgcolor: addCategory === 'All' ? 'rgba(0,224,150,0.2)' : 'transparent' }}
               />
               {categories.map(c => (
                 <Chip
@@ -965,7 +947,7 @@ export default function Manual() {
                   size="small"
                   label={c}
                   onClick={() => { setAddCategory(c); setAddSubcategory('All'); }}
-                  sx={{ borderRadius: 1.5, fontWeight: 700, bgcolor: addCategory === c ? 'rgba(0,224,150,0.2)' : 'transparent' }}
+                  sx={{ fontWeight: 700, bgcolor: addCategory === c ? 'rgba(0,224,150,0.2)' : 'transparent' }}
                 />
               ))}
             </Box>
@@ -975,7 +957,7 @@ export default function Manual() {
                   size="small"
                   label="All Muscles"
                   onClick={() => setAddSubcategory('All')}
-                  sx={{ borderRadius: 1.5, fontWeight: 600, bgcolor: addSubcategory === 'All' ? 'rgba(0, 212, 255, 0.15)' : 'rgba(255,255,255,0.03)' }}
+                  sx={{ fontWeight: 600, bgcolor: addSubcategory === 'All' ? 'rgba(0, 212, 255, 0.15)' : 'rgba(255,255,255,0.03)' }}
                 />
                 {subcategories.map(sub => (
                   <Chip
@@ -983,12 +965,12 @@ export default function Manual() {
                     size="small"
                     label={sub}
                     onClick={() => setAddSubcategory(sub)}
-                    sx={{ borderRadius: 1.5, fontWeight: 600, bgcolor: addSubcategory === sub ? 'rgba(0, 212, 255, 0.15)' : 'rgba(255,255,255,0.03)' }}
+                    sx={{ fontWeight: 600, bgcolor: addSubcategory === sub ? 'rgba(0, 212, 255, 0.15)' : 'rgba(255,255,255,0.03)' }}
                   />
                 ))}
               </Box>
             )}
-            <Box sx={{ maxHeight: 280, overflowY: 'auto', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 1.5 }}>
+            <Box sx={{ maxHeight: 280, overflowY: 'auto', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 1 }}>
               {filteredAddExercises.map(ex => {
                 const safeName = String(ex.name);
                 const resolvedEq = addEquipmentMap[safeName] || getLastEquipmentForExercise(safeName);
@@ -1009,7 +991,7 @@ export default function Manual() {
                     }}
                   >
                     <Box sx={{ minWidth: 0, flex: 1 }}>
-                      <Typography sx={{ fontWeight: 600, fontSize: '0.9rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <Typography sx={{ fontWeight: 600, fontSize: '0.9rem', wordBreak: 'break-word' }}>
                         {safeName}
                       </Typography>
                       <Typography variant="caption" sx={{ color: 'text.secondary' }}>
@@ -1021,7 +1003,7 @@ export default function Manual() {
                       value={resolvedEq}
                       onClick={(e) => e.stopPropagation()}
                       onChange={(e) => setAddEquipmentMap(prev => ({ ...prev, [safeName]: e.target.value }))}
-                      sx={{ height: 28, fontSize: '0.75rem', borderRadius: 1.5, minWidth: 124, bgcolor: 'rgba(255,255,255,0.06)', '& fieldset': { border: 'none' } }}
+                      sx={{ height: 28, fontSize: '0.75rem', borderRadius: 3, minWidth: 124, bgcolor: 'rgba(255,255,255,0.06)', '& fieldset': { border: 'none' } }}
                     >
                       {EQUIPMENT_TYPES.map(eq => (
                         <MenuItem key={eq.value} value={eq.value} sx={{ fontSize: '0.8rem' }}>
@@ -1035,7 +1017,7 @@ export default function Manual() {
             </Box>
           </DialogContent>
           <DialogActions sx={{ p: 2 }}>
-            <Button onClick={() => setIsAddOpen(false)}>Cancel</Button>
+            <Button onClick={() => setIsAddOpen(false)} sx={{ borderRadius: 3 }}>Cancel</Button>
           </DialogActions>
         </Dialog>
 
@@ -1058,7 +1040,7 @@ export default function Manual() {
             </Box>
           </DialogContent>
           <DialogActions sx={{ p: 2 }}>
-            <Button onClick={() => setSwapTargetIndex(null)}>Cancel</Button>
+            <Button onClick={() => setSwapTargetIndex(null)} sx={{ borderRadius: 3 }}>Cancel</Button>
           </DialogActions>
         </Dialog>
 
@@ -1071,8 +1053,8 @@ export default function Manual() {
             </Typography>
           </DialogContent>
           <DialogActions sx={{ px: 3, pb: 2 }}>
-            <Button onClick={() => setPendingRemoveSetupName(null)}>Cancel</Button>
-            <Button color="error" variant="contained" onClick={confirmRemoveSetupExercise}>Remove</Button>
+            <Button onClick={() => setPendingRemoveSetupName(null)} sx={{ borderRadius: 3 }}>Cancel</Button>
+            <Button color="error" variant="contained" onClick={confirmRemoveSetupExercise} sx={{ borderRadius: 3 }}>Remove</Button>
           </DialogActions>
         </Dialog>
 
@@ -1085,8 +1067,8 @@ export default function Manual() {
             </Typography>
           </DialogContent>
           <DialogActions sx={{ px: 3, pb: 2 }}>
-            <Button onClick={() => setPendingRemoveWorkoutIndex(null)}>Cancel</Button>
-            <Button color="error" variant="contained" onClick={confirmRemoveWorkoutExercise}>Remove</Button>
+            <Button onClick={() => setPendingRemoveWorkoutIndex(null)} sx={{ borderRadius: 3 }}>Cancel</Button>
+            <Button color="error" variant="contained" onClick={confirmRemoveWorkoutExercise} sx={{ borderRadius: 3 }}>Remove</Button>
           </DialogActions>
         </Dialog>
 
@@ -1101,7 +1083,7 @@ export default function Manual() {
               onChange={(v) => v && setLogTimestamp(v.getTime())}
               slotProps={{ textField: { size: 'small', fullWidth: true } }}
             />
-            <Select size="small" value={logEquipment} onChange={(e) => setLogEquipment(e.target.value)}>
+            <Select size="small" value={logEquipment} onChange={(e) => setLogEquipment(e.target.value)} sx={{ borderRadius: 3 }}>
               {EQUIPMENT_TYPES.map(eq => (
                 <MenuItem key={eq.value} value={eq.value}>
                   {eq.emoji} {eq.value}
@@ -1147,7 +1129,7 @@ export default function Manual() {
             />
           </DialogContent>
           <DialogActions sx={{ p: 2 }}>
-            <Button fullWidth variant="contained" onClick={handleSaveLogToDB} disabled={isSavingLog} sx={{ bgcolor: '#00e096', color: '#000', borderRadius: 1.5 }}>
+            <Button fullWidth variant="contained" onClick={handleSaveLogToDB} disabled={isSavingLog} sx={{ bgcolor: '#00e096', color: '#000', borderRadius: 3 }}>
               Save Log
             </Button>
           </DialogActions>
