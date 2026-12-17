@@ -43,6 +43,11 @@ const EQUIPMENT_TYPES = [
   { value: 'Other', emoji: '⚡' },
 ];
 
+const formatCompactEquipment = (eq: string): string => {
+  if (eq === 'Machine/Cable') return 'Mach / Cable';
+  return eq;
+};
+
 const inferEquipmentFromName = (name: string): string => {
   const lower = name.toLowerCase();
   if (lower.includes('dumbbell') || lower.includes('db')) return 'Dumbbell';
@@ -802,6 +807,7 @@ export default function Manual() {
 
             {workoutData.mainBlock?.map((ex, idx) => {
               const eq = ex.equipment || getLastEquipmentForExercise(ex.name);
+              const compactEq = formatCompactEquipment(eq);
               const isDone = !!completedExercises[ex.name];
 
               const eqLifts = allLiftsDB.filter(
@@ -870,14 +876,14 @@ export default function Manual() {
                           )}
                         </Box>
 
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.25, minWidth: 0 }}>
-                          <Typography variant="caption" sx={{ color: '#8a8a9a', whiteSpace: 'nowrap' }}>
-                            {eq}
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.25, minWidth: 0 }}>
+                          <Typography variant="caption" sx={{ color: '#8a8a9a', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                            {compactEq}
                           </Typography>
                           {lastSummary && (
                             <Typography
                               variant="caption"
-                              sx={{ color: '#6b6b7d', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                              sx={{ color: '#6b6b7d', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}
                             >
                               · Last: {lastSummary}
                             </Typography>
