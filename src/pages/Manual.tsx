@@ -131,12 +131,13 @@ export default function Manual() {
 
   const [ghostWeight, setGhostWeight] = useState<string | number>('');
   const [ghostReps, setGhostReps] = useState<string | number>('');
+  const [ghostSets, setGhostSets] = useState<string | number>('');
 
   const [logCategory, setLogCategory] = useState('Custom');
   const [logEquipment, setLogEquipment] = useState('Barbell');
   const [logWeight, setLogWeight] = useState<string | number>('');
   const [logReps, setLogReps] = useState<string | number>('');
-  const [logSets, setLogSets] = useState<string | number>('1');
+  const [logSets, setLogSets] = useState<string | number>('');
   const [logNotes, setLogNotes] = useState<string>('');
   const [logTimestamp, setLogTimestamp] = useState<number>(Date.now());
   const [isSavingLog, setIsSavingLog] = useState(false);
@@ -368,10 +369,11 @@ export default function Manual() {
 
     setGhostWeight(lastLift?.weight > 0 ? toDisplay(lastLift.weight) : '');
     setGhostReps(lastLift?.reps || '');
+    setGhostSets(lastLift?.sets ? String(lastLift.sets) : '');
 
     setLogWeight('');
     setLogReps('');
-    setLogSets('1');
+    setLogSets('');
     setLogNotes('');
 
     setLogModalOpen(true);
@@ -380,9 +382,24 @@ export default function Manual() {
   const handleSaveLogToDB = async () => {
     setIsSavingLog(true);
     try {
-      const finalWeight = logWeight !== '' ? parseFloat(String(logWeight)) : parseFloat(String(ghostWeight).replace(/[^\d.-]/g, ''));
-      const finalReps = logReps !== '' ? parseInt(String(logReps), 10) : parseInt(String(ghostReps).replace(/[^\d.-]/g, ''), 10);
-      const finalSets = logSets !== '' ? parseInt(String(logSets), 10) : 1;
+      const finalWeight =
+        String(logWeight).trim() !== ''
+          ? parseFloat(String(logWeight))
+          : String(ghostWeight).trim() !== ''
+            ? parseFloat(String(ghostWeight).replace(/[^\d.-]/g, ''))
+            : 0;
+      const finalReps =
+        String(logReps).trim() !== ''
+          ? parseInt(String(logReps), 10)
+          : String(ghostReps).trim() !== ''
+            ? parseInt(String(ghostReps).replace(/[^\d.-]/g, ''), 10)
+            : 0;
+      const finalSets =
+        String(logSets).trim() !== ''
+          ? parseInt(String(logSets), 10)
+          : String(ghostSets).trim() !== ''
+            ? parseInt(String(ghostSets).replace(/[^\d.-]/g, ''), 10)
+            : 1;
 
       await logSet({
         exerciseName: activeLoggingExercise,
@@ -701,24 +718,25 @@ export default function Manual() {
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        gap: 1,
-                        p: 1.5,
+                        gap: 1.5,
+                        px: 1.75,
+                        py: 1.35,
                         borderBottom: '1px solid rgba(255,255,255,0.04)',
                         cursor: 'pointer',
                         bgcolor: isSelected ? 'rgba(0,224,150,0.05)' : 'transparent',
                       }}
                     >
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flex: 1, minWidth: 0 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flex: 1, minWidth: 0 }}>
                         <IconButton size="small" sx={{ color: isSelected ? '#00e096' : 'rgba(255,255,255,0.3)', p: 0, flexShrink: 0 }}>
                           {isSelected ? <CheckBoxIcon /> : <CheckBoxOutlineBlankIcon />}
                         </IconButton>
-                        <Typography sx={{ fontWeight: isSelected ? 700 : 500, wordBreak: 'break-word' }}>
+                        <Typography sx={{ fontWeight: isSelected ? 700 : 500, lineHeight: 1.3, wordBreak: 'break-word' }}>
                           {safeName}
                         </Typography>
                       </Box>
 
                       {isSelected && (
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, ml: 'auto', flexShrink: 0 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, ml: 'auto', flexShrink: 0 }}>
                           <Select
                             size="small"
                             value={currentEq}
@@ -762,9 +780,23 @@ export default function Manual() {
 
         {phase === 'WORKOUT' && workoutData && (
           <Box sx={{ display: 'flex', flexDirection: 'column', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 1, overflow: 'hidden' }}>
-            <Box sx={{ px: 2, py: 1.25, borderBottom: '1px solid rgba(255,255,255,0.08)', bgcolor: 'rgba(255,255,255,0.02)' }}>
+            <Box
+              sx={{
+                px: 2,
+                py: 1.25,
+                borderBottom: '1px solid rgba(255,255,255,0.08)',
+                bgcolor: 'rgba(255,255,255,0.02)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 1,
+              }}
+            >
               <Typography variant="h6" sx={{ fontWeight: 800, color: '#00e096' }}>
                 Active Session
+              </Typography>
+              <Typography variant="caption" sx={{ color: '#8a8a9a', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                {Object.values(completedExercises).filter(Boolean).length}/{workoutData.mainBlock.length} done
               </Typography>
             </Box>
 
@@ -787,61 +819,82 @@ export default function Manual() {
                 : 0;
               const recentE1RM_Display = computedE1RM > 0 ? Number(toDisplay(computedE1RM)) : 0;
 
+              const lastSummary = recentEqLift
+                ? `${recentEqLift.weight > 0 ? displayWeight(recentEqLift.weight) : 'BW'} × ${recentEqLift.reps}`
+                : null;
+
               return (
                 <Box
                   key={ex.name + idx}
                   onClick={() => toggleCellExpand(ex.name)}
                   sx={{
-                    p: 2,
+                    px: 1.75,
+                    py: 1.5,
                     cursor: 'pointer',
                     borderBottom: '1px solid rgba(255,255,255,0.07)',
                     bgcolor: isDone ? 'rgba(0, 224, 150, 0.04)' : 'transparent',
                     opacity: isDone ? 0.72 : 1,
-                    '&:hover': { bgcolor: 'rgba(255,255,255,0.02)' },
+                    transition: 'background-color 0.15s ease',
+                    '&:hover': { bgcolor: 'rgba(255,255,255,0.025)' },
                   }}
                 >
                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0, flex: 1 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0, flex: 1 }}>
                       <IconButton
                         onClick={(e) => handleToggleCheck(e, ex.name, eq, isDone)}
                         sx={{ color: isDone ? '#00e096' : 'rgba(255,255,255,0.4)', p: 0.5, flexShrink: 0 }}
                       >
-                        {isDone ? <CheckBoxIcon sx={{ fontSize: '1.6rem' }} /> : <CheckBoxOutlineBlankIcon sx={{ fontSize: '1.6rem' }} />}
+                        {isDone ? <CheckBoxIcon sx={{ fontSize: '1.55rem' }} /> : <CheckBoxOutlineBlankIcon sx={{ fontSize: '1.55rem' }} />}
                       </IconButton>
+
                       <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
-                        <Typography
-                          sx={{
-                            fontWeight: 700,
-                            textDecoration: isDone ? 'line-through' : 'none',
-                            wordBreak: 'break-word',
-                          }}
-                        >
-                          {ex.name}
+                        <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
+                          <Typography
+                            sx={{
+                              fontWeight: 700,
+                              lineHeight: 1.25,
+                              textDecoration: isDone ? 'line-through' : 'none',
+                              wordBreak: 'break-word',
+                            }}
+                          >
+                            {ex.name}
+                          </Typography>
                           {loggedExercises[ex.name] && (
                             <Typography
                               component="span"
                               variant="caption"
-                              sx={{ color: '#00e096', fontWeight: 700, ml: 1 }}
+                              sx={{ color: '#00e096', fontWeight: 700, whiteSpace: 'nowrap' }}
                             >
                               · Logged
                             </Typography>
                           )}
-                        </Typography>
-                        <Typography variant="caption" sx={{ color: '#8a8a9a' }}>
-                          {eq} | Baseline: {recentE1RM_Display > 0 ? 'Avail.' : 'Set'}
-                        </Typography>
+                        </Box>
+
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.25, minWidth: 0 }}>
+                          <Typography variant="caption" sx={{ color: '#8a8a9a', whiteSpace: 'nowrap' }}>
+                            {eq}
+                          </Typography>
+                          {lastSummary && (
+                            <Typography
+                              variant="caption"
+                              sx={{ color: '#6b6b7d', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                            >
+                              · Last: {lastSummary}
+                            </Typography>
+                          )}
+                        </Box>
                       </Box>
                     </Box>
 
                     <Box
                       onClick={(e) => e.stopPropagation()}
-                      sx={{ display: 'flex', alignItems: 'center', ml: 'auto', flexShrink: 0 }}
+                      sx={{ display: 'flex', alignItems: 'center', gap: 0.15, ml: 'auto', flexShrink: 0 }}
                     >
                       <IconButton
                         size="small"
                         onClick={() => moveExercise(idx, 'up')}
                         disabled={idx === 0}
-                        sx={{ color: 'rgba(255,255,255,0.55)' }}
+                        sx={{ width: 32, height: 32, color: 'rgba(255,255,255,0.58)' }}
                       >
                         <KeyboardArrowUpIcon fontSize="small" />
                       </IconButton>
@@ -849,21 +902,21 @@ export default function Manual() {
                         size="small"
                         onClick={() => moveExercise(idx, 'down')}
                         disabled={idx === workoutData.mainBlock.length - 1}
-                        sx={{ color: 'rgba(255,255,255,0.55)' }}
+                        sx={{ width: 32, height: 32, color: 'rgba(255,255,255,0.58)' }}
                       >
                         <KeyboardArrowDownIcon fontSize="small" />
                       </IconButton>
                       <IconButton
                         size="small"
                         onClick={() => setSwapTargetIndex(idx)}
-                        sx={{ color: 'rgba(255,255,255,0.55)' }}
+                        sx={{ width: 32, height: 32, color: 'rgba(255,255,255,0.58)' }}
                       >
                         <SwapHorizIcon fontSize="small" />
                       </IconButton>
                       <IconButton
                         size="small"
                         onClick={() => setPendingRemoveWorkoutIndex(idx)}
-                        sx={{ color: '#ff4d6d', opacity: 0.75, '&:hover': { opacity: 1 } }}
+                        sx={{ width: 32, height: 32, color: '#ff4d6d', opacity: 0.75, '&:hover': { opacity: 1 } }}
                       >
                         <DeleteIcon fontSize="small" />
                       </IconButton>
@@ -878,6 +931,7 @@ export default function Manual() {
                           display: 'flex',
                           justifyContent: 'space-between',
                           alignItems: 'center',
+                          gap: 1.5,
                           mt: 2,
                           mb: 0.5,
                           p: 1.5,
@@ -885,7 +939,7 @@ export default function Manual() {
                           borderRadius: 1,
                         }}
                       >
-                        <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase' }}>
+                        <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
                           Equipment Type
                         </Typography>
                         <Select
@@ -914,7 +968,7 @@ export default function Manual() {
                 size="small"
                 variant="outlined"
                 onClick={() => setIsAddOpen(true)}
-                sx={{ borderRadius: 3, color: '#00e096', borderColor: 'rgba(0, 224, 150, 0.5)' }}
+                sx={{ borderRadius: 3, py: 0.9, color: '#00e096', borderColor: 'rgba(0, 224, 150, 0.5)' }}
               >
                 + Add Exercise
               </Button>
@@ -1096,7 +1150,7 @@ export default function Manual() {
                 type="text"
                 inputMode="decimal"
                 label={`Weight (${unit})`}
-                placeholder={ghostWeight ? `Prev: ${ghostWeight}` : '0'}
+                placeholder={ghostWeight ? `Prev: ${ghostWeight}` : ''}
                 value={logWeight}
                 onChange={e => setLogWeight(e.target.value)}
               />
@@ -1105,7 +1159,7 @@ export default function Manual() {
                 type="text"
                 inputMode="numeric"
                 label="Reps"
-                placeholder={ghostReps ? `Prev: ${ghostReps}` : '0'}
+                placeholder={ghostReps ? `Prev: ${ghostReps}` : ''}
                 value={logReps}
                 onChange={e => setLogReps(e.target.value)}
               />
@@ -1114,6 +1168,7 @@ export default function Manual() {
                 type="text"
                 inputMode="numeric"
                 label="Sets"
+                placeholder={ghostSets ? `Prev: ${ghostSets}` : ''}
                 value={logSets}
                 onChange={e => setLogSets(e.target.value)}
               />
