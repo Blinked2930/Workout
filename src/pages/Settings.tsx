@@ -52,7 +52,7 @@ export default function Settings() {
       setSyncErr("Set VITE_WAHOO_CLIENT_ID and VITE_CONVEX_SITE_URL in your env first.");
       return;
     }
-    const redirectUri = encodeURIComponent(`${convexSiteUrl}/wahoo-auth-callback`);
+    const redirectUri = encodeURIComponent(`${convexSiteUrl}/wahoo-callback`);
     const scope = encodeURIComponent("user_read workouts_read offline_data");
     window.location.href = `https://api.wahooligan.com/oauth/authorize?client_id=${clientId}&response_type=code&redirect_uri=${redirectUri}&scope=${scope}`;
   };

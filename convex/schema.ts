@@ -70,7 +70,7 @@ export default defineSchema({
     .index("by_externalId", ["externalId"]),
 
   wahooConnections: defineTable({
-    key: v.string(), // "default" (or user key later)
+    key: v.string(),
     wahooUserId: v.optional(v.string()),
     accessToken: v.string(),
     refreshToken: v.string(),

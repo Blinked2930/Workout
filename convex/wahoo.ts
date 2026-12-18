@@ -130,7 +130,6 @@ export const syncRecentWorkouts = action({
     const clientSecret = process.env.WAHOO_CLIENT_SECRET;
     let accessToken = conn.accessToken;
 
-    // Refresh only when within 5 minutes of expiry (avoids extra unrevoked tokens)
     if (Date.now() >= conn.expiresAt - 5 * 60 * 1000 && clientId && clientSecret) {
       const refreshRes = await fetch(WAHOO_TOKEN_URL, {
         method: "POST",
@@ -169,7 +168,9 @@ export const syncRecentWorkouts = action({
 
     for (const w of workouts) {
       const summary = w?.workout_summary ?? w;
-      const durationMin = Math.round(Number(summary?.duration_active_accum ?? summary?.duration_total_accum ?? 0) / 60);
+      const durationMin = Math.round(
+        Number(summary?.duration_active_accum ?? summary?.duration_total_accum ?? 0) / 60
+      );
       if (!durationMin) continue;
 
       const avgHr = summary?.heart_rate_avg ? Number(summary.heart_rate_avg) : undefined;

@@ -100,7 +100,7 @@ http.route({
 });
 
 http.route({
-  path: "/wahoo-auth-callback",
+  path: "/wahoo-callback",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
     const url = new URL(request.url);
@@ -114,7 +114,7 @@ http.route({
       );
     }
 
-    const redirectUri = `${url.origin}/wahoo-auth-callback`;
+    const redirectUri = `${url.origin}/wahoo-callback`;
     await ctx.runAction(api.wahoo.exchangeCodeForTokens, { code, redirectUri });
 
     return new Response(
