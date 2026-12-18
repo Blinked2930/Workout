@@ -59,15 +59,28 @@ function CustomTooltip({ active, payload, label, isBW, unit }: any) {
   const isWeightBased = !isBW && (name === "e1rm" || name === "weight" || name === "volume");
   const isRest = name === "restSec";
   const displayLabel = typeof label === "number" ? format(new Date(label), "MMM d, yyyy") : label;
-  const rawVal = Number(payload[0]?.value ?? 0);
+  const rawVal = payload[0]?.value;
+
+  if (rawVal === null || rawVal === undefined) {
+    return (
+      <Paper sx={{ px: 2, py: 1.5, borderRadius: 2 }}>
+        <Typography sx={{ fontSize: "0.75rem", color: "text.secondary", mb: 0.25 }}>{displayLabel}</Typography>
+        <Typography sx={{ fontWeight: 700, color: "text.secondary", fontSize: "0.9rem" }}>
+          No rest logged
+        </Typography>
+      </Paper>
+    );
+  }
+
+  const numericVal = Number(rawVal);
 
   return (
     <Paper sx={{ px: 2, py: 1.5, borderRadius: 2 }}>
       <Typography sx={{ fontSize: "0.75rem", color: "text.secondary", mb: 0.25 }}>{displayLabel}</Typography>
       <Typography sx={{ fontWeight: 800, color: m?.color ?? "#00d4ff", fontSize: "1rem" }}>
         {isRest
-          ? `${formatClockSeconds(rawVal)} (${rawVal}s)`
-          : `${rawVal.toFixed(isWeightBased ? 1 : 0)}${isWeightBased ? ` ${unit}` : ""}`}
+          ? `${formatClockSeconds(numericVal)} (${numericVal}s)`
+          : `${numericVal.toFixed(isWeightBased ? 1 : 0)}${isWeightBased ? ` ${unit}` : ""}`}
       </Typography>
     </Paper>
   );
@@ -185,6 +198,7 @@ export default function Progress() {
     return sessions.map((l: any) => {
       const computedE1rm = l.e1rm ? l.e1rm : l.reps <= 1 ? l.weight : l.weight * (1 + l.reps / 30);
       const computedVolume = l.volume ? l.volume : l.weight * l.reps * l.sets;
+      const hasRest = typeof l.restSeconds === "number" && l.restSeconds > 0;
 
       return {
         date: format(new Date(l.timestamp), "MMM d"),
@@ -195,11 +209,16 @@ export default function Progress() {
         reps: l.reps,
         sets: l.sets,
         totalReps: l.reps * l.sets,
-        restSec: typeof l.restSeconds === "number" ? l.restSeconds : 0,
+        restSec: hasRest ? l.restSeconds : null,
         rawSet: l,
       };
     });
   }, [historyForSelected, activeEquipment, isBW, toDisplay]);
+
+  const activeSeriesData = useMemo(() => {
+    if (metric !== "restSec") return chartData;
+    return chartData.filter((d) => typeof d.restSec === "number" && d.restSec > 0);
+  }, [chartData, metric]);
 
   const currentE1RM = chartData.length ? chartData[chartData.length - 1].e1rm : 0;
   const heaviestLift = chartData.length ? Math.max(...chartData.map((d) => d.weight)) : 0;
@@ -207,7 +226,9 @@ export default function Progress() {
   const e4RM = currentE1RM * (33 / 36);
   const e8RM = currentE1RM * (29 / 36);
 
-  const restSamples = chartData.filter((d) => d.restSec > 0 && !d.rawSet?.restInterrupted);
+  const restSamples = chartData.filter(
+    (d): d is typeof d & { restSec: number } => typeof d.restSec === "number" && d.restSec > 0 && !d.rawSet?.restInterrupted
+  );
   const avgRestSec = restSamples.length
     ? Math.round(restSamples.reduce((acc, d) => acc + d.restSec, 0) / restSamples.length)
     : null;
@@ -566,13 +587,13 @@ export default function Progress() {
         {selectedExercise && (
           <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "3fr 2fr" }, gap: { xs: 0, md: 4 }, alignItems: "start" }}>
             <Box>
-              {chartData.length > 1 && (
+              {activeSeriesData.length > 1 && (
                 <Paper sx={{ p: 2, borderRadius: 3, mb: 3 }}>
                   <Typography sx={{ fontWeight: 700, mb: 2, fontSize: "0.82rem", color: "text.secondary" }}>
                     {selectedMetric.label} Trend
                   </Typography>
                   <ResponsiveContainer width="100%" height={250}>
-                    <AreaChart data={chartData} margin={{ top: 5, right: 5, bottom: 5, left: -20 }}>
+                    <AreaChart data={activeSeriesData} margin={{ top: 5, right: 5, bottom: 5, left: -20 }}>
                       <defs>
                         <linearGradient id="metricGrad" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="5%" stopColor={selectedMetric.color} stopOpacity={0.35} />
@@ -597,6 +618,7 @@ export default function Progress() {
                         type="monotone"
                         dataKey={metric}
                         name={metric}
+                        connectNulls={false}
                         stroke={selectedMetric.color}
                         strokeWidth={2.5}
                         fill="url(#metricGrad)"
@@ -607,11 +629,20 @@ export default function Progress() {
                   </ResponsiveContainer>
                 </Paper>
               )}
-              {chartData.length === 1 && (
+              {activeSeriesData.length === 1 && (
                 <Paper sx={{ p: 3, borderRadius: 3, textAlign: "center", mb: 3 }}>
                   <Typography sx={{ fontSize: "1.5rem", mb: 1 }}>📍</Typography>
                   <Typography sx={{ color: "text.secondary", fontSize: "0.9rem" }}>
-                    One session logged — keep going to see your trend!
+                    {metric === "restSec"
+                      ? "One session with rest logged — log more rest times to see a trend."
+                      : "One session logged — keep going to see your trend!"}
+                  </Typography>
+                </Paper>
+              )}
+              {metric === "restSec" && activeSeriesData.length === 0 && chartData.length > 0 && (
+                <Paper sx={{ p: 3, borderRadius: 3, textAlign: "center", mb: 3, bgcolor: "transparent", border: "1px dashed rgba(255,255,255,0.12)" }}>
+                  <Typography sx={{ color: "text.secondary", fontSize: "0.88rem" }}>
+                    No rest data logged for {selectedExercise} yet.
                   </Typography>
                 </Paper>
               )}
