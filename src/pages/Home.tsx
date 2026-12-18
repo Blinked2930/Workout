@@ -19,13 +19,7 @@ import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { useUnit } from '../context/UnitContext';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { useNavigate } from 'react-router-dom';
-import {
-  LiftingRestClock,
-  useLiftingRestClock,
-  formatClockSeconds,
-  type RestClockMode,
-  type RestTelemetryPayload,
-} from '../components/LiftingRestClock';
+import { formatClockSeconds, type RestClockMode } from '../components/LiftingRestClock';
 
 const CATEGORIES = ['Push', 'Pull', 'Legs', 'Extra'];
 const CATEGORY_EMOJI: Record<string, string> = { Push: '🫸', Pull: '🫷', Legs: '🦵', Extra: '⚡' };
@@ -78,7 +72,6 @@ function StatCard({ label, value, sub, color = '#00d4ff' }: { label: string; val
 export default function Home() {
   const { unit, toDisplay, toDB, displayWeight } = useUnit();
   const navigate = useNavigate();
-  const restClock = useLiftingRestClock();
 
   const [open, setOpen] = useState(false);
   const [filterCat, setFilterCat] = useState('');
@@ -160,19 +153,19 @@ export default function Home() {
     })).sort((a, b) => b.firstTimestamp - a.firstTimestamp);
   }, [allLifts]);
 
-  const resetForm = (prefillRest?: RestTelemetryPayload | null) => {
+  const resetForm = () => {
     setFilterCat(''); setExerciseName(''); setExerciseCategory('');
     setExerciseSubcat(''); setExerciseSearch(''); setShowList(false);
     setEquipment('Barbell'); setWeight(''); setReps(''); setSets(''); setRir(''); setNotes('');
     setGhostWeight(''); setGhostReps(''); setGhostSets('');
-    setRestSec(prefillRest ? String(prefillRest.restSeconds) : '');
-    setRestMode(prefillRest?.restMode ?? restClock.mode);
-    setRestTargetSec(prefillRest?.restTargetSeconds);
+    setRestSec('');
+    setRestMode('timer');
+    setRestTargetSec(undefined);
     setTimestamp(Date.now()); setEditingId(null);
   };
 
-  const handleOpenNew = (prefillRest?: RestTelemetryPayload | null) => {
-    resetForm(prefillRest);
+  const handleOpenNew = () => {
+    resetForm();
     setOpen(true);
   };
 
@@ -288,7 +281,7 @@ export default function Home() {
           notes: notes || undefined,
           timestamp: targetTimestamp,
           restSeconds: parsedRest,
-          restTargetSeconds: parsedRest !== undefined && restMode === 'timer' ? (restTargetSec ?? restClock.targetSeconds) : undefined,
+          restTargetSeconds: parsedRest !== undefined && restMode === 'timer' ? restTargetSec : undefined,
           restMode: parsedRest !== undefined ? restMode : undefined,
           restInterrupted: parsedRest !== undefined ? parsedRest >= 600 : undefined,
         });
@@ -305,19 +298,9 @@ export default function Home() {
         <Typography variant="h4" sx={{ fontWeight: 800, lineHeight: 1.1 }}>Let's get<br /><Box component="span" sx={{ color: '#00d4ff' }}>to work 💪</Box></Typography>
       </Box>
 
-      <Button fullWidth variant="contained" size="large" onClick={() => handleOpenNew()} startIcon={<AddIcon sx={{ fontSize: '1.4rem !important' }} />} sx={{ py: 2.5, fontSize: '1.15rem', fontWeight: 800, borderRadius: 4, mb: 2.5, background: 'linear-gradient(135deg, #00d4ff 0%, #0077aa 100%)', boxShadow: '0 8px 32px rgba(0,212,255,0.35)' }}>
+      <Button fullWidth variant="contained" size="large" onClick={handleOpenNew} startIcon={<AddIcon sx={{ fontSize: '1.4rem !important' }} />} sx={{ py: 2.5, fontSize: '1.15rem', fontWeight: 800, borderRadius: 4, mb: 3, background: 'linear-gradient(135deg, #00d4ff 0%, #0077aa 100%)', boxShadow: '0 8px 32px rgba(0,212,255,0.35)' }}>
         Log a Set
       </Button>
-
-      <Box sx={{ mb: 3 }}>
-        <LiftingRestClock
-          clock={restClock}
-          onAttachToNextSet={(payload) => {
-            handleOpenNew(payload);
-            setSuccessMsg(`Attached ${formatClockSeconds(payload.restSeconds)} rest to your next set.`);
-          }}
-        />
-      </Box>
 
       <Typography sx={{ fontSize: '0.72rem', fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.1em', mb: 1.5 }}>This Week</Typography>
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 1.5, mb: 3 }}>
