@@ -3,7 +3,8 @@ import React, { useState, useMemo, useEffect } from 'react';
 import {
   Box, Typography, Paper, Button, TextField,
   Dialog, DialogTitle, DialogContent, DialogActions, IconButton,
-  Collapse, Chip, Select, MenuItem, InputAdornment
+  Collapse, Chip, Select, MenuItem, InputAdornment,
+  FormControl, InputLabel
 } from '@mui/material';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api';
@@ -21,6 +22,13 @@ import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { enGB } from 'date-fns/locale';
 import { useUnit } from '../context/UnitContext';
 import { useNavigate } from 'react-router-dom';
+import {
+  LiftingRestClock,
+  useLiftingRestClock,
+  formatClockSeconds,
+  type RestClockMode,
+  type RestTelemetryPayload,
+} from '../components/LiftingRestClock';
 
 interface WorkoutBlockItem {
   name: string;
@@ -78,6 +86,7 @@ const toDayKey = (ts: number): string => {
 export default function Manual() {
   const { unit, displayWeight, toDisplay, toDB } = useUnit();
   const navigate = useNavigate();
+  const restClock = useLiftingRestClock();
 
   const [phase, setPhase] = useState<'SETUP' | 'WORKOUT'>(() => {
     try { return (localStorage.getItem('manual_phase') as any) || 'SETUP'; }
@@ -143,6 +152,9 @@ export default function Manual() {
   const [logWeight, setLogWeight] = useState<string | number>('');
   const [logReps, setLogReps] = useState<string | number>('');
   const [logSets, setLogSets] = useState<string | number>('');
+  const [logRestSec, setLogRestSec] = useState<string>('');
+  const [logRestMode, setLogRestMode] = useState<RestClockMode>('timer');
+  const [logRestTargetSec, setLogRestTargetSec] = useState<number | undefined>(undefined);
   const [logNotes, setLogNotes] = useState<string>('');
   const [logTimestamp, setLogTimestamp] = useState<number>(Date.now());
   const [isSavingLog, setIsSavingLog] = useState(false);
@@ -337,6 +349,7 @@ export default function Manual() {
     setExpandedCells({});
     setSelectedExercisesList([]);
     setSetupEquipment({});
+    restClock.reset();
     setPhase('SETUP');
   };
 
@@ -354,7 +367,7 @@ export default function Manual() {
     }
   };
 
-  const openLogger = (exerciseName: string, equipment: string) => {
+  const openLogger = (exerciseName: string, equipment: string, prefillRest?: RestTelemetryPayload | null) => {
     const resolvedEq = equipment || getLastEquipmentForExercise(exerciseName);
     setActiveLoggingExercise(exerciseName);
     setLogTimestamp(Date.now());
@@ -379,9 +392,28 @@ export default function Manual() {
     setLogWeight('');
     setLogReps('');
     setLogSets('');
+    setLogRestSec(prefillRest ? String(prefillRest.restSeconds) : '');
+    setLogRestMode(prefillRest?.restMode ?? restClock.mode);
+    setLogRestTargetSec(prefillRest?.restTargetSeconds ?? (restClock.mode === 'timer' ? restClock.targetSeconds : undefined));
     setLogNotes('');
 
     setLogModalOpen(true);
+  };
+
+  const handleAttachRestFromClock = (payload: RestTelemetryPayload) => {
+    if (logModalOpen) {
+      setLogRestSec(String(payload.restSeconds));
+      setLogRestMode(payload.restMode);
+      setLogRestTargetSec(payload.restTargetSeconds);
+      return;
+    }
+    const nextExercise =
+      workoutData?.mainBlock.find(ex => !completedExercises[ex.name]) ||
+      workoutData?.mainBlock[0];
+    if (nextExercise) {
+      const eq = nextExercise.equipment || getLastEquipmentForExercise(nextExercise.name);
+      openLogger(nextExercise.name, eq, payload);
+    }
   };
 
   const handleSaveLogToDB = async () => {
@@ -406,6 +438,19 @@ export default function Manual() {
             ? parseInt(String(ghostSets).replace(/[^\d.-]/g, ''), 10)
             : 1;
 
+      let parsedRest = logRestSec.trim() !== '' ? Math.max(0, parseInt(logRestSec, 10)) : undefined;
+      let resolvedRestMode: RestClockMode = logRestMode;
+      let resolvedRestTarget = logRestTargetSec;
+
+      if (parsedRest === undefined && restClock.elapsedSec > 0) {
+        const consumed = restClock.consumeRestTelemetry();
+        if (consumed) {
+          parsedRest = consumed.restSeconds;
+          resolvedRestMode = consumed.restMode;
+          resolvedRestTarget = consumed.restTargetSeconds;
+        }
+      }
+
       await logSet({
         exerciseName: activeLoggingExercise,
         category: logCategory,
@@ -415,7 +460,12 @@ export default function Manual() {
         sets: finalSets || 1,
         notes: logNotes || undefined,
         timestamp: logTimestamp,
+        restSeconds: parsedRest,
+        restTargetSeconds: parsedRest !== undefined && resolvedRestMode === 'timer' ? (resolvedRestTarget ?? restClock.targetSeconds) : undefined,
+        restMode: parsedRest !== undefined ? resolvedRestMode : undefined,
+        restInterrupted: parsedRest !== undefined ? parsedRest >= 600 : undefined,
       });
+
       setLoggedExercises(prev => ({ ...prev, [activeLoggingExercise]: true }));
       setCompletedExercises(prev => ({ ...prev, [activeLoggingExercise]: true }));
       setLogModalOpen(false);
@@ -571,6 +621,9 @@ export default function Manual() {
               }
               if (ctx.dayLogCount > 1) {
                 sideNoteParts.push(`${ctx.totalDaySets} sets that day`);
+              }
+              if (typeof lift.restSeconds === 'number' && lift.restSeconds > 0) {
+                sideNoteParts.push(`Rest ${formatClockSeconds(lift.restSeconds)}${lift.restInterrupted ? ' (10m+)' : ''}`);
               }
 
               return (
@@ -784,202 +837,209 @@ export default function Manual() {
         )}
 
         {phase === 'WORKOUT' && workoutData && (
-          <Box sx={{ display: 'flex', flexDirection: 'column', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 1, overflow: 'hidden' }}>
-            <Box
-              sx={{
-                px: 2,
-                py: 1.25,
-                borderBottom: '1px solid rgba(255,255,255,0.08)',
-                bgcolor: 'rgba(255,255,255,0.02)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 1,
-              }}
-            >
-              <Typography variant="h6" sx={{ fontWeight: 800, color: '#00e096' }}>
-                Active Session
-              </Typography>
-              <Typography variant="caption" sx={{ color: '#8a8a9a', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                {Object.values(completedExercises).filter(Boolean).length}/{workoutData.mainBlock.length} done
-              </Typography>
-            </Box>
+          <>
+            <LiftingRestClock
+              clock={restClock}
+              onAttachToNextSet={handleAttachRestFromClock}
+            />
 
-            {workoutData.mainBlock?.map((ex, idx) => {
-              const eq = ex.equipment || getLastEquipmentForExercise(ex.name);
-              const compactEq = formatCompactEquipment(eq);
-              const isDone = !!completedExercises[ex.name];
-
-              const eqLifts = allLiftsDB.filter(
-                l =>
-                  String(l?.exerciseName || '').trim().toLowerCase() === ex.name.trim().toLowerCase() &&
-                  normalizeEquipment(l?.equipmentType, ex.name) === eq
-              );
-              const recentEqLift = eqLifts.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))[0];
-              const computedE1RM = recentEqLift
-                ? recentEqLift.e1rm
-                  ? recentEqLift.e1rm
-                  : recentEqLift.reps <= 1
-                    ? recentEqLift.weight
-                    : recentEqLift.weight * (1 + recentEqLift.reps / 30)
-                : 0;
-              const recentE1RM_Display = computedE1RM > 0 ? Number(toDisplay(computedE1RM)) : 0;
-
-              const lastSummary = recentEqLift
-                ? `${recentEqLift.weight > 0 ? displayWeight(recentEqLift.weight) : 'BW'} × ${recentEqLift.reps}`
-                : null;
-
-              return (
-                <Box
-                  key={ex.name + idx}
-                  onClick={() => toggleCellExpand(ex.name)}
-                  sx={{
-                    px: 1.75,
-                    py: 1.5,
-                    cursor: 'pointer',
-                    borderBottom: '1px solid rgba(255,255,255,0.07)',
-                    bgcolor: isDone ? 'rgba(0, 224, 150, 0.04)' : 'transparent',
-                    opacity: isDone ? 0.72 : 1,
-                    transition: 'background-color 0.15s ease',
-                    '&:hover': { bgcolor: 'rgba(255,255,255,0.025)' },
-                  }}
-                >
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0, flex: 1 }}>
-                      <IconButton
-                        onClick={(e) => handleToggleCheck(e, ex.name, eq, isDone)}
-                        sx={{ color: isDone ? '#00e096' : 'rgba(255,255,255,0.4)', p: 0.5, flexShrink: 0 }}
-                      >
-                        {isDone ? <CheckBoxIcon sx={{ fontSize: '1.55rem' }} /> : <CheckBoxOutlineBlankIcon sx={{ fontSize: '1.55rem' }} />}
-                      </IconButton>
-
-                      <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
-                          <Typography
-                            sx={{
-                              fontWeight: 700,
-                              lineHeight: 1.25,
-                              textDecoration: isDone ? 'line-through' : 'none',
-                              wordBreak: 'break-word',
-                            }}
-                          >
-                            {ex.name}
-                          </Typography>
-                          {loggedExercises[ex.name] && (
-                            <Typography
-                              component="span"
-                              variant="caption"
-                              sx={{ color: '#00e096', fontWeight: 700, whiteSpace: 'nowrap' }}
-                            >
-                              · Logged
-                            </Typography>
-                          )}
-                        </Box>
-
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.25, minWidth: 0 }}>
-                          <Typography variant="caption" sx={{ color: '#8a8a9a', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                            {compactEq}
-                          </Typography>
-                          {lastSummary && (
-                            <Typography
-                              variant="caption"
-                              sx={{ color: '#6b6b7d', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}
-                            >
-                              · Last: {lastSummary}
-                            </Typography>
-                          )}
-                        </Box>
-                      </Box>
-                    </Box>
-
-                    <Box
-                      onClick={(e) => e.stopPropagation()}
-                      sx={{ display: 'flex', alignItems: 'center', gap: 0.15, ml: 'auto', flexShrink: 0 }}
-                    >
-                      <IconButton
-                        size="small"
-                        onClick={() => moveExercise(idx, 'up')}
-                        disabled={idx === 0}
-                        sx={{ width: 32, height: 32, color: 'rgba(255,255,255,0.58)' }}
-                      >
-                        <KeyboardArrowUpIcon fontSize="small" />
-                      </IconButton>
-                      <IconButton
-                        size="small"
-                        onClick={() => moveExercise(idx, 'down')}
-                        disabled={idx === workoutData.mainBlock.length - 1}
-                        sx={{ width: 32, height: 32, color: 'rgba(255,255,255,0.58)' }}
-                      >
-                        <KeyboardArrowDownIcon fontSize="small" />
-                      </IconButton>
-                      <IconButton
-                        size="small"
-                        onClick={() => setSwapTargetIndex(idx)}
-                        sx={{ width: 32, height: 32, color: 'rgba(255,255,255,0.58)' }}
-                      >
-                        <SwapHorizIcon fontSize="small" />
-                      </IconButton>
-                      <IconButton
-                        size="small"
-                        onClick={() => setPendingRemoveWorkoutIndex(idx)}
-                        sx={{ width: 32, height: 32, color: '#ff4d6d', opacity: 0.75, '&:hover': { opacity: 1 } }}
-                      >
-                        <DeleteIcon fontSize="small" />
-                      </IconButton>
-                    </Box>
-                  </Box>
-
-                  <Collapse in={expandedCells[ex.name]}>
-                    <Box sx={{ pl: { xs: 0.5, sm: 4.5 }, pr: 0.5, pb: 0.5, pt: 1 }}>
-                      {renderLiftHistory(ex.name, eq, recentE1RM_Display)}
-                      <Box
-                        sx={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: 1.5,
-                          mt: 2,
-                          mb: 0.5,
-                          p: 1.5,
-                          bgcolor: 'rgba(0,0,0,0.18)',
-                          borderRadius: 1,
-                        }}
-                      >
-                        <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
-                          Equipment Type
-                        </Typography>
-                        <Select
-                          size="small"
-                          value={eq}
-                          onChange={(e) => updateEquipment(idx, e.target.value)}
-                          onClick={(e) => e.stopPropagation()}
-                          sx={{ height: 30, fontSize: '0.8rem', borderRadius: 3, bgcolor: 'rgba(255,255,255,0.05)', '& fieldset': { border: 'none' } }}
-                        >
-                          {EQUIPMENT_TYPES.map(type => (
-                            <MenuItem key={type.value} value={type.value} sx={{ fontSize: '0.8rem' }}>
-                              {type.emoji} {type.value}
-                            </MenuItem>
-                          ))}
-                        </Select>
-                      </Box>
-                    </Box>
-                  </Collapse>
-                </Box>
-              );
-            })}
-
-            <Box sx={{ p: 1.5, bgcolor: 'rgba(255,255,255,0.01)' }}>
-              <Button
-                fullWidth
-                size="small"
-                variant="outlined"
-                onClick={() => setIsAddOpen(true)}
-                sx={{ borderRadius: 3, py: 0.9, color: '#00e096', borderColor: 'rgba(0, 224, 150, 0.5)' }}
+            <Box sx={{ display: 'flex', flexDirection: 'column', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 1, overflow: 'hidden' }}>
+              <Box
+                sx={{
+                  px: 2,
+                  py: 1.25,
+                  borderBottom: '1px solid rgba(255,255,255,0.08)',
+                  bgcolor: 'rgba(255,255,255,0.02)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 1,
+                }}
               >
-                + Add Exercise
-              </Button>
+                <Typography variant="h6" sx={{ fontWeight: 800, color: '#00e096' }}>
+                  Active Session
+                </Typography>
+                <Typography variant="caption" sx={{ color: '#8a8a9a', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                  {Object.values(completedExercises).filter(Boolean).length}/{workoutData.mainBlock.length} done
+                </Typography>
+              </Box>
+
+              {workoutData.mainBlock?.map((ex, idx) => {
+                const eq = ex.equipment || getLastEquipmentForExercise(ex.name);
+                const compactEq = formatCompactEquipment(eq);
+                const isDone = !!completedExercises[ex.name];
+
+                const eqLifts = allLiftsDB.filter(
+                  l =>
+                    String(l?.exerciseName || '').trim().toLowerCase() === ex.name.trim().toLowerCase() &&
+                    normalizeEquipment(l?.equipmentType, ex.name) === eq
+                );
+                const recentEqLift = eqLifts.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))[0];
+                const computedE1RM = recentEqLift
+                  ? recentEqLift.e1rm
+                    ? recentEqLift.e1rm
+                    : recentEqLift.reps <= 1
+                      ? recentEqLift.weight
+                      : recentEqLift.weight * (1 + recentEqLift.reps / 30)
+                  : 0;
+                const recentE1RM_Display = computedE1RM > 0 ? Number(toDisplay(computedE1RM)) : 0;
+
+                const lastSummary = recentEqLift
+                  ? `${recentEqLift.weight > 0 ? displayWeight(recentEqLift.weight) : 'BW'} × ${recentEqLift.reps}`
+                  : null;
+
+                return (
+                  <Box
+                    key={ex.name + idx}
+                    onClick={() => toggleCellExpand(ex.name)}
+                    sx={{
+                      px: 1.75,
+                      py: 1.5,
+                      cursor: 'pointer',
+                      borderBottom: '1px solid rgba(255,255,255,0.07)',
+                      bgcolor: isDone ? 'rgba(0, 224, 150, 0.04)' : 'transparent',
+                      opacity: isDone ? 0.72 : 1,
+                      transition: 'background-color 0.15s ease',
+                      '&:hover': { bgcolor: 'rgba(255,255,255,0.025)' },
+                    }}
+                  >
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0, flex: 1 }}>
+                        <IconButton
+                          onClick={(e) => handleToggleCheck(e, ex.name, eq, isDone)}
+                          sx={{ color: isDone ? '#00e096' : 'rgba(255,255,255,0.4)', p: 0.5, flexShrink: 0 }}
+                        >
+                          {isDone ? <CheckBoxIcon sx={{ fontSize: '1.55rem' }} /> : <CheckBoxOutlineBlankIcon sx={{ fontSize: '1.55rem' }} />}
+                        </IconButton>
+
+                        <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
+                          <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
+                            <Typography
+                              sx={{
+                                fontWeight: 700,
+                                lineHeight: 1.25,
+                                textDecoration: isDone ? 'line-through' : 'none',
+                                wordBreak: 'break-word',
+                              }}
+                            >
+                              {ex.name}
+                            </Typography>
+                            {loggedExercises[ex.name] && (
+                              <Typography
+                                component="span"
+                                variant="caption"
+                                sx={{ color: '#00e096', fontWeight: 700, whiteSpace: 'nowrap' }}
+                              >
+                                · Logged
+                              </Typography>
+                            )}
+                          </Box>
+
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.25, minWidth: 0 }}>
+                            <Typography variant="caption" sx={{ color: '#8a8a9a', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                              {compactEq}
+                            </Typography>
+                            {lastSummary && (
+                              <Typography
+                                variant="caption"
+                                sx={{ color: '#6b6b7d', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}
+                              >
+                                · Last: {lastSummary}
+                              </Typography>
+                            )}
+                          </Box>
+                        </Box>
+                      </Box>
+
+                      <Box
+                        onClick={(e) => e.stopPropagation()}
+                        sx={{ display: 'flex', alignItems: 'center', gap: 0.15, ml: 'auto', flexShrink: 0 }}
+                      >
+                        <IconButton
+                          size="small"
+                          onClick={() => moveExercise(idx, 'up')}
+                          disabled={idx === 0}
+                          sx={{ width: 32, height: 32, color: 'rgba(255,255,255,0.58)' }}
+                        >
+                          <KeyboardArrowUpIcon fontSize="small" />
+                        </IconButton>
+                        <IconButton
+                          size="small"
+                          onClick={() => moveExercise(idx, 'down')}
+                          disabled={idx === workoutData.mainBlock.length - 1}
+                          sx={{ width: 32, height: 32, color: 'rgba(255,255,255,0.58)' }}
+                        >
+                          <KeyboardArrowDownIcon fontSize="small" />
+                        </IconButton>
+                        <IconButton
+                          size="small"
+                          onClick={() => setSwapTargetIndex(idx)}
+                          sx={{ width: 32, height: 32, color: 'rgba(255,255,255,0.58)' }}
+                        >
+                          <SwapHorizIcon fontSize="small" />
+                        </IconButton>
+                        <IconButton
+                          size="small"
+                          onClick={() => setPendingRemoveWorkoutIndex(idx)}
+                          sx={{ width: 32, height: 32, color: '#ff4d6d', opacity: 0.75, '&:hover': { opacity: 1 } }}
+                        >
+                          <DeleteIcon fontSize="small" />
+                        </IconButton>
+                      </Box>
+                    </Box>
+
+                    <Collapse in={expandedCells[ex.name]}>
+                      <Box sx={{ pl: { xs: 0.5, sm: 4.5 }, pr: 0.5, pb: 0.5, pt: 1 }}>
+                        {renderLiftHistory(ex.name, eq, recentE1RM_Display)}
+                        <Box
+                          sx={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 1.5,
+                            mt: 2,
+                            mb: 0.5,
+                            p: 1.5,
+                            bgcolor: 'rgba(0,0,0,0.18)',
+                            borderRadius: 1,
+                          }}
+                        >
+                          <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
+                            Equipment Type
+                          </Typography>
+                          <Select
+                            size="small"
+                            value={eq}
+                            onChange={(e) => updateEquipment(idx, e.target.value)}
+                            onClick={(e) => e.stopPropagation()}
+                            sx={{ height: 30, fontSize: '0.8rem', borderRadius: 3, bgcolor: 'rgba(255,255,255,0.05)', '& fieldset': { border: 'none' } }}
+                          >
+                            {EQUIPMENT_TYPES.map(type => (
+                              <MenuItem key={type.value} value={type.value} sx={{ fontSize: '0.8rem' }}>
+                                {type.emoji} {type.value}
+                              </MenuItem>
+                            ))}
+                          </Select>
+                        </Box>
+                      </Box>
+                    </Collapse>
+                  </Box>
+                );
+              })}
+
+              <Box sx={{ p: 1.5, bgcolor: 'rgba(255,255,255,0.01)' }}>
+                <Button
+                  fullWidth
+                  size="small"
+                  variant="outlined"
+                  onClick={() => setIsAddOpen(true)}
+                  sx={{ borderRadius: 3, py: 0.9, color: '#00e096', borderColor: 'rgba(0, 224, 150, 0.5)' }}
+                >
+                  + Add Exercise
+                </Button>
+              </Box>
             </Box>
-          </Box>
+          </>
         )}
 
         {/* ADD EXERCISE DIALOG */}
@@ -1178,6 +1238,24 @@ export default function Manual() {
                 value={logSets}
                 onChange={e => setLogSets(e.target.value)}
               />
+            </Box>
+            <Box sx={{ display: 'flex', gap: 1 }}>
+              <TextField
+                fullWidth
+                size="small"
+                type="number"
+                label="Rest before set (sec)"
+                placeholder={restClock.elapsedSec > 0 ? `Clock: ${restClock.elapsedSec}s` : 'e.g. 120'}
+                value={logRestSec}
+                onChange={e => setLogRestSec(e.target.value)}
+              />
+              <FormControl size="small" sx={{ minWidth: 130 }}>
+                <InputLabel>Rest Mode</InputLabel>
+                <Select value={logRestMode} onChange={e => setLogRestMode(e.target.value as RestClockMode)} label="Rest Mode">
+                  <MenuItem value="timer">Timer</MenuItem>
+                  <MenuItem value="stopwatch">Stopwatch</MenuItem>
+                </Select>
+              </FormControl>
             </Box>
             <TextField
               fullWidth
