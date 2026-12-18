@@ -1,44 +1,49 @@
 // src/pages/Progress.tsx
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import {
   Box, Typography, Paper, Chip, TextField, InputAdornment,
   List, ListItemButton, ListItemText, Divider, Button, ToggleButton, ToggleButtonGroup,
-  Dialog, DialogTitle, DialogContent, DialogActions, IconButton, Snackbar, Alert, FormControl, InputLabel, Select, MenuItem, CircularProgress
-} from '@mui/material';
-import { useQuery, useMutation } from 'convex/react';
-import { api } from '../../convex/_generated/api';
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { format } from 'date-fns';
-import { enGB } from 'date-fns/locale';
-import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
-import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
-import SearchIcon from '@mui/icons-material/Search';
-import CloseIcon from '@mui/icons-material/Close';
-import AddTaskIcon from '@mui/icons-material/AddTask';
-import { useUnit } from '../context/UnitContext';
+  Dialog, DialogTitle, DialogContent, DialogActions, IconButton, Snackbar, Alert,
+  FormControl, InputLabel, Select, MenuItem,
+} from "@mui/material";
+import { useQuery, useMutation } from "convex/react";
+import { api } from "../../convex/_generated/api";
+import {
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+} from "recharts";
+import { format } from "date-fns";
+import { enGB } from "date-fns/locale";
+import { DateTimePicker } from "@mui/x-date-pickers/DateTimePicker";
+import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
+import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
+import SearchIcon from "@mui/icons-material/Search";
+import CloseIcon from "@mui/icons-material/Close";
+import AddTaskIcon from "@mui/icons-material/AddTask";
+import { useUnit } from "../context/UnitContext";
+import { LiftingRestClock, useLiftingRestClock, formatClockSeconds } from "../components/LiftingRestClock";
 
-// ── Metric definitions ─────────────────────────────────────────────────────
 const WEIGHTED_METRICS = [
-  { value: 'e1rm', label: 'Est. 1RM', color: '#00d4ff' },
-  { value: 'volume', label: 'Volume', color: '#00e096' },
-  { value: 'weight', label: 'Weight', color: '#ffb800' },
-  { value: 'reps', label: 'Reps', color: '#ff6b35' },
+  { value: "e1rm", label: "Est. 1RM", color: "#00d4ff" },
+  { value: "volume", label: "Volume", color: "#00e096" },
+  { value: "weight", label: "Weight", color: "#ffb800" },
+  { value: "reps", label: "Reps", color: "#ff6b35" },
+  { value: "restSec", label: "Rest (s)", color: "#b06aff" },
 ];
 
 const BODYWEIGHT_METRICS = [
-  { value: 'reps', label: 'Max Reps/Set', color: '#00d4ff' },
-  { value: 'totalReps', label: 'Total Reps', color: '#00e096' },
-  { value: 'sets', label: 'Sets', color: '#ffb800' },
+  { value: "reps", label: "Max Reps/Set", color: "#00d4ff" },
+  { value: "totalReps", label: "Total Reps", color: "#00e096" },
+  { value: "sets", label: "Sets", color: "#ffb800" },
+  { value: "restSec", label: "Rest (s)", color: "#b06aff" },
 ];
 
 const EQUIPMENT_TYPES = [
-  { value: 'Barbell', emoji: '🏋️' },
-  { value: 'Dumbbell', emoji: '🫳' },
-  { value: 'Smith', emoji: '🦾' },
-  { value: 'Machine/Cable', emoji: '⚙️' },
-  { value: 'Bodyweight', emoji: '🤸' },
-  { value: 'Other', emoji: '⚡' },
+  { value: "Barbell", emoji: "🏋️" },
+  { value: "Dumbbell", emoji: "🫳" },
+  { value: "Smith", emoji: "🦾" },
+  { value: "Machine/Cable", emoji: "⚙️" },
+  { value: "Bodyweight", emoji: "🤸" },
+  { value: "Other", emoji: "⚡" },
 ];
 
 const EQUIPMENT_EMOJIS: Record<string, string> = EQUIPMENT_TYPES.reduce((acc, curr) => {
@@ -50,16 +55,19 @@ function CustomTooltip({ active, payload, label, isBW, unit }: any) {
   if (!active || !payload?.length) return null;
   const name = payload[0]?.name;
   const metricList = isBW ? BODYWEIGHT_METRICS : WEIGHTED_METRICS;
-  const m = metricList.find(m => m.value === name);
-  const isWeightBased = !isBW && (name === 'e1rm' || name === 'weight' || name === 'volume');
-  
-  const displayLabel = typeof label === 'number' ? format(new Date(label), 'MMM d, yyyy') : label;
+  const m = metricList.find((item) => item.value === name);
+  const isWeightBased = !isBW && (name === "e1rm" || name === "weight" || name === "volume");
+  const isRest = name === "restSec";
+  const displayLabel = typeof label === "number" ? format(new Date(label), "MMM d, yyyy") : label;
+  const rawVal = Number(payload[0]?.value ?? 0);
 
   return (
     <Paper sx={{ px: 2, py: 1.5, borderRadius: 2 }}>
-      <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary', mb: 0.25 }}>{displayLabel}</Typography>
-      <Typography sx={{ fontWeight: 800, color: m?.color ?? '#00d4ff', fontSize: '1rem' }}>
-        {payload[0]?.value?.toFixed(isWeightBased ? 1 : 0)}{isWeightBased ? ` ${unit}` : ''}
+      <Typography sx={{ fontSize: "0.75rem", color: "text.secondary", mb: 0.25 }}>{displayLabel}</Typography>
+      <Typography sx={{ fontWeight: 800, color: m?.color ?? "#00d4ff", fontSize: "1rem" }}>
+        {isRest
+          ? `${formatClockSeconds(rawVal)} (${rawVal}s)`
+          : `${rawVal.toFixed(isWeightBased ? 1 : 0)}${isWeightBased ? ` ${unit}` : ""}`}
       </Typography>
     </Paper>
   );
@@ -68,21 +76,21 @@ function CustomTooltip({ active, payload, label, isBW, unit }: any) {
 export default function Progress() {
   const { unit, toDisplay, toDB, displayWeight } = useUnit();
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const restClock = useLiftingRestClock();
 
   const [selectedExercise, setSelectedExercise] = useState<string | null>(
-    () => localStorage.getItem('progress_exercise')
+    () => localStorage.getItem("progress_exercise")
   );
   const [search, setSearch] = useState(
-    () => localStorage.getItem('progress_exercise') || ''
+    () => localStorage.getItem("progress_exercise") || ""
   );
   const [showList, setShowList] = useState(false);
-  const [metric, setMetric] = useState(() => localStorage.getItem('progress_metric') || 'e1rm');
+  const [metric, setMetric] = useState(() => localStorage.getItem("progress_metric") || "e1rm");
 
-  // Consume the equipment override from Builder and clear it immediately
   const [equipmentOverride, setEquipmentOverride] = useState<string | null>(() => {
-    const savedEq = localStorage.getItem('progress_equipment');
+    const savedEq = localStorage.getItem("progress_equipment");
     if (savedEq) {
-      localStorage.removeItem('progress_equipment');
+      localStorage.removeItem("progress_equipment");
       return savedEq;
     }
     return null;
@@ -92,88 +100,95 @@ export default function Progress() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [logModalOpen, setLogModalOpen] = useState(false);
 
-  const [ghostWeight, setGhostWeight] = useState<string | number>('');
-  const [ghostReps, setGhostReps] = useState<string | number>('');
-  const [ghostSets, setGhostSets] = useState<string | number>('');
+  const [ghostWeight, setGhostWeight] = useState<string | number>("");
+  const [ghostReps, setGhostReps] = useState<string | number>("");
+  const [ghostSets, setGhostSets] = useState<string | number>("");
 
-  const [logEquipment, setLogEquipment] = useState('Barbell');
-  const [logWeight, setLogWeight] = useState<string | number>('');
-  const [logReps, setLogReps] = useState<string | number>('');
-  const [logSets, setLogSets] = useState<string | number>('');
-  const [logNotes, setLogNotes] = useState<string>('');
+  const [logEquipment, setLogEquipment] = useState("Barbell");
+  const [logWeight, setLogWeight] = useState<string | number>("");
+  const [logReps, setLogReps] = useState<string | number>("");
+  const [logSets, setLogSets] = useState<string | number>("");
+  const [logRestSec, setLogRestSec] = useState<string>("");
+  const [logRestMode, setLogRestMode] = useState<"timer" | "stopwatch">("timer");
+  const [logNotes, setLogNotes] = useState<string>("");
   const [logTimestamp, setLogTimestamp] = useState<number>(Date.now());
   const [isSavingLog, setIsSavingLog] = useState(false);
 
-  const [successMsg, setSuccessMsg] = useState('');
-  const [errorMsg, setErrorMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
 
-  const exercises = useQuery(api.exercises.getExercises, { category: '' });
+  const exercises = useQuery(api.exercises.getExercises, { category: "" });
   const allLifts = useQuery(api.lifts.getLifts, {});
   const updateSetMutation = useMutation(api.lifts.updateSet);
   const deleteSetMutation = useMutation(api.lifts.deleteSet);
   const logSetMutation = useMutation(api.lifts.logSet);
 
   useEffect(() => {
-    if (selectedExercise) localStorage.setItem('progress_exercise', selectedExercise);
-    else localStorage.removeItem('progress_exercise');
+    if (selectedExercise) localStorage.setItem("progress_exercise", selectedExercise);
+    else localStorage.removeItem("progress_exercise");
   }, [selectedExercise]);
 
-  useEffect(() => { localStorage.setItem('progress_metric', metric); }, [metric]);
+  useEffect(() => {
+    localStorage.setItem("progress_metric", metric);
+  }, [metric]);
 
   const exercisesWithHistory = useMemo(() => {
     if (!allLifts) return new Set<string>();
-    return new Set(allLifts.map(l => l.exerciseName));
+    return new Set(allLifts.map((l) => l.exerciseName));
   }, [allLifts]);
 
   const filteredExercises = useMemo(() => {
     if (!exercises) return [];
-    const withHistory = exercises.filter(e => exercisesWithHistory.has(e.name));
+    const withHistory = exercises.filter((e) => exercisesWithHistory.has(e.name));
     if (!search) return withHistory.slice(0, 30);
-    return withHistory.filter(e => e.name.toLowerCase().includes(search.toLowerCase())).slice(0, 25);
+    return withHistory.filter((e) => e.name.toLowerCase().includes(search.toLowerCase())).slice(0, 25);
   }, [exercises, search, exercisesWithHistory]);
 
   const historyForSelected = useMemo(() => {
     if (!allLifts || !selectedExercise) return [];
     return allLifts
-      .filter(l => l.exerciseName === selectedExercise)
-      .map(l => {
+      .filter((l) => l.exerciseName === selectedExercise)
+      .map((l) => {
         let eq = l.equipmentType;
-        if (eq === 'Machine' || eq === 'Cable') eq = 'Machine/Cable';
+        if (eq === "Machine" || eq === "Cable") eq = "Machine/Cable";
         return { ...l, equipmentType: eq };
       })
       .sort((a, b) => a.timestamp - b.timestamp);
   }, [allLifts, selectedExercise]);
 
   const availableEquipments = useMemo(() => {
-    const types = new Set(historyForSelected.map(l => l.equipmentType || (l.weight > 0 ? 'Barbell' : 'Bodyweight')));
+    const types = new Set(
+      historyForSelected.map((l) => l.equipmentType || (l.weight > 0 ? "Barbell" : "Bodyweight"))
+    );
     return Array.from(types).sort();
   }, [historyForSelected]);
 
   const activeEquipment = useMemo(() => {
     if (equipmentOverride && availableEquipments.includes(equipmentOverride)) return equipmentOverride;
-    return availableEquipments.includes('Barbell') ? 'Barbell' : (availableEquipments[0] || 'Barbell');
+    return availableEquipments.includes("Barbell") ? "Barbell" : availableEquipments[0] || "Barbell";
   }, [availableEquipments, equipmentOverride]);
 
-  const isBW = activeEquipment === 'Bodyweight';
+  const isBW = activeEquipment === "Bodyweight";
 
   useEffect(() => {
-    if (isBW && !BODYWEIGHT_METRICS.find(m => m.value === metric)) setMetric('reps');
-    if (!isBW && !WEIGHTED_METRICS.find(m => m.value === metric)) setMetric('e1rm');
+    if (isBW && !BODYWEIGHT_METRICS.find((m) => m.value === metric)) setMetric("reps");
+    if (!isBW && !WEIGHTED_METRICS.find((m) => m.value === metric)) setMetric("e1rm");
   }, [isBW, metric]);
 
   const chartData = useMemo(() => {
-    const sessions = historyForSelected.filter(l => {
-      const eq = l.equipmentType || (l.weight > 0 ? 'Barbell' : 'Bodyweight');
-      return eq === activeEquipment;
-    }).slice(-30);
+    const sessions = historyForSelected
+      .filter((l) => {
+        const eq = l.equipmentType || (l.weight > 0 ? "Barbell" : "Bodyweight");
+        return eq === activeEquipment;
+      })
+      .slice(-30);
 
-    return sessions.map(l => {
-      // Fallback calculations for imported data missing convex logic hooks
-      const computedE1rm = l.e1rm ? l.e1rm : (l.reps <= 1 ? l.weight : l.weight * (1 + l.reps / 30));
-      const computedVolume = l.volume ? l.volume : (l.weight * l.reps * l.sets);
+    return sessions.map((l: any) => {
+      const computedE1rm = l.e1rm ? l.e1rm : l.reps <= 1 ? l.weight : l.weight * (1 + l.reps / 30);
+      const computedVolume = l.volume ? l.volume : l.weight * l.reps * l.sets;
 
       return {
-        date: format(new Date(l.timestamp), 'MMM d'),
+        date: format(new Date(l.timestamp), "MMM d"),
         timestamp: l.timestamp,
         e1rm: isBW ? 0 : Number(toDisplay(computedE1rm)),
         volume: isBW ? 0 : Number(toDisplay(computedVolume)),
@@ -181,57 +196,67 @@ export default function Progress() {
         reps: l.reps,
         sets: l.sets,
         totalReps: l.reps * l.sets,
+        restSec: typeof l.restSeconds === "number" ? l.restSeconds : 0,
         rawSet: l,
       };
     });
   }, [historyForSelected, activeEquipment, isBW, toDisplay]);
 
   const currentE1RM = chartData.length ? chartData[chartData.length - 1].e1rm : 0;
-  const heaviestLift = chartData.length ? Math.max(...chartData.map(d => d.weight)) : 0;
-  const bestVolume = chartData.length ? Math.max(...chartData.map(d => d.volume)) : 0;
+  const heaviestLift = chartData.length ? Math.max(...chartData.map((d) => d.weight)) : 0;
+  const bestVolume = chartData.length ? Math.max(...chartData.map((d) => d.volume)) : 0;
   const e4RM = currentE1RM * (33 / 36);
   const e8RM = currentE1RM * (29 / 36);
 
-  const strengthLifts = chartData.filter(d => d.weight > 0 && d.reps >= 4 && d.reps <= 8).reverse();
-  const hyperLifts = chartData.filter(d => d.weight > 0 && d.reps >= 9).reverse();
+  const restSamples = chartData.filter((d) => d.restSec > 0 && !d.rawSet?.restInterrupted);
+  const avgRestSec = restSamples.length
+    ? Math.round(restSamples.reduce((acc, d) => acc + d.restSec, 0) / restSamples.length)
+    : null;
+
+  const strengthLifts = chartData.filter((d) => d.weight > 0 && d.reps >= 4 && d.reps <= 8).reverse();
+  const hyperLifts = chartData.filter((d) => d.weight > 0 && d.reps >= 9).reverse();
   const lastStrength = strengthLifts[0]?.weight ?? null;
   const lastHyper = hyperLifts[0]?.weight ?? null;
 
-  const bestMaxReps = chartData.length ? Math.max(...chartData.map(d => d.reps)) : 0;
-  const bestTotalReps = chartData.length ? Math.max(...chartData.map(d => d.totalReps)) : 0;
-  const mostSets = chartData.length ? Math.max(...chartData.map(d => d.sets)) : 0;
+  const bestMaxReps = chartData.length ? Math.max(...chartData.map((d) => d.reps)) : 0;
+  const bestTotalReps = chartData.length ? Math.max(...chartData.map((d) => d.totalReps)) : 0;
+  const mostSets = chartData.length ? Math.max(...chartData.map((d) => d.sets)) : 0;
 
   const currentMetricsList = isBW ? BODYWEIGHT_METRICS : WEIGHTED_METRICS;
-  const selectedMetric = currentMetricsList.find(m => m.value === metric) ?? currentMetricsList[0];
+  const selectedMetric = currentMetricsList.find((m) => m.value === metric) ?? currentMetricsList[0];
 
   const handleSelectExercise = (name: string) => {
     setSelectedExercise(name);
-    setEquipmentOverride(null); // Clear override if user explicitly searches a new one
+    setEquipmentOverride(null);
     setSearch(name);
     setShowList(false);
   };
 
   const handleClearSearch = () => {
-    setSearch('');
+    setSearch("");
     setSelectedExercise(null);
     setEquipmentOverride(null);
     setShowList(true);
-    setTimeout(() => { searchInputRef.current?.focus(); }, 10);
+    setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 10);
   };
 
-  const handleOpenNewLog = () => {
+  const handleOpenNewLog = (prefillRestSec?: number, prefillMode?: "timer" | "stopwatch") => {
     const lastLift = historyForSelected.length > 0 ? historyForSelected[historyForSelected.length - 1] : null;
     setEditingId(null);
-    setLogEquipment(activeEquipment || 'Barbell');
+    setLogEquipment(activeEquipment || "Barbell");
 
-    setGhostWeight(lastLift?.weight ? toDisplay(lastLift.weight) : '');
-    setGhostReps(lastLift?.reps || '');
+    setGhostWeight(lastLift?.weight ? toDisplay(lastLift.weight) : "");
+    setGhostReps(lastLift?.reps || "");
     setGhostSets(1);
 
-    setLogWeight('');
-    setLogReps('');
-    setLogSets('');
-    setLogNotes('');
+    setLogWeight("");
+    setLogReps("");
+    setLogSets("");
+    setLogRestSec(typeof prefillRestSec === "number" ? String(prefillRestSec) : "");
+    setLogRestMode(prefillMode ?? restClock.mode);
+    setLogNotes("");
 
     setLogTimestamp(Date.now());
     setLogModalOpen(true);
@@ -239,16 +264,18 @@ export default function Progress() {
 
   const handleEditOpen = (entry: any) => {
     setEditingId(entry._id);
-    setLogEquipment(entry.equipmentType || 'Barbell');
-    setLogWeight(entry.weight > 0 ? toDisplay(entry.weight).toString() : '');
+    setLogEquipment(entry.equipmentType || "Barbell");
+    setLogWeight(entry.weight > 0 ? toDisplay(entry.weight).toString() : "");
     setLogReps(entry.reps.toString());
     setLogSets(entry.sets.toString());
-    setLogNotes(entry.notes || '');
+    setLogRestSec(typeof entry.restSeconds === "number" ? String(entry.restSeconds) : "");
+    setLogRestMode(entry.restMode === "stopwatch" ? "stopwatch" : "timer");
+    setLogNotes(entry.notes || "");
     setLogTimestamp(entry.timestamp);
 
-    setGhostWeight('');
-    setGhostReps('');
-    setGhostSets('');
+    setGhostWeight("");
+    setGhostReps("");
+    setGhostSets("");
 
     setLogModalOpen(true);
   };
@@ -257,12 +284,22 @@ export default function Progress() {
     if (!selectedExercise) return;
     setIsSavingLog(true);
     try {
-      const dbMatch = exercises?.find(ex => ex.name.toLowerCase() === selectedExercise.toLowerCase());
+      const dbMatch = exercises?.find((ex) => ex.name.toLowerCase() === selectedExercise.toLowerCase());
 
-      const finalWeight = logWeight !== '' ? parseFloat(String(logWeight)) : parseFloat(String(ghostWeight).replace(/[^\d.-]/g, ''));
-      const finalReps = logReps !== '' ? parseInt(String(logReps)) : parseInt(String(ghostReps).replace(/[^\d.-]/g, ''));
-      const finalSets = logSets !== '' ? parseInt(String(logSets)) : parseInt(String(ghostSets).replace(/[^\d.-]/g, ''));
+      const finalWeight =
+        logWeight !== ""
+          ? parseFloat(String(logWeight))
+          : parseFloat(String(ghostWeight).replace(/[^\d.-]/g, ""));
+      const finalReps =
+        logReps !== ""
+          ? parseInt(String(logReps), 10)
+          : parseInt(String(ghostReps).replace(/[^\d.-]/g, ""), 10);
+      const finalSets =
+        logSets !== ""
+          ? parseInt(String(logSets), 10)
+          : parseInt(String(ghostSets).replace(/[^\d.-]/g, ""), 10);
 
+      const parsedRest = logRestSec.trim() !== "" ? Math.max(0, parseInt(logRestSec, 10)) : undefined;
       const dbWeight = toDB(finalWeight || 0);
       const targetTimestamp = isNaN(new Date(logTimestamp).getTime()) ? Date.now() : new Date(logTimestamp).getTime();
 
@@ -275,37 +312,46 @@ export default function Progress() {
           sets: finalSets || 1,
           notes: logNotes || undefined,
           timestamp: targetTimestamp,
+          restSeconds: parsedRest,
+          restMode: parsedRest !== undefined ? logRestMode : undefined,
+          restInterrupted: parsedRest !== undefined ? parsedRest >= 600 : undefined,
         });
-        setSuccessMsg('Set updated! 🔄');
+        setSuccessMsg("Set updated! 🔄");
       } else {
         await logSetMutation({
           exerciseName: selectedExercise,
-          category: dbMatch?.category || 'Custom',
+          category: dbMatch?.category || "Custom",
           equipmentType: logEquipment,
           weight: dbWeight,
           reps: finalReps || 0,
           sets: finalSets || 1,
           notes: logNotes || undefined,
           timestamp: targetTimestamp,
+          restSeconds: parsedRest,
+          restTargetSeconds: logRestMode === "timer" ? restClock.targetSeconds : undefined,
+          restMode: parsedRest !== undefined ? logRestMode : undefined,
+          restInterrupted: parsedRest !== undefined ? parsedRest >= 600 : undefined,
         });
-        setSuccessMsg('Set logged successfully! 💪');
+        setSuccessMsg("Set logged successfully! 💪");
       }
       setLogModalOpen(false);
       setEditingId(null);
     } catch (err) {
       console.error(err);
-      setErrorMsg('Failed to save set.');
-    } finally { setIsSavingLog(false); }
+      setErrorMsg("Failed to save set.");
+    } finally {
+      setIsSavingLog(false);
+    }
   };
 
   const confirmDelete = async () => {
     if (!deleteConfirmId) return;
     try {
       await deleteSetMutation({ id: deleteConfirmId as any });
-      setSuccessMsg('Entry deleted! 🗑️');
+      setSuccessMsg("Entry deleted! 🗑️");
     } catch (err) {
       console.error(err);
-      setErrorMsg('Failed to delete set.');
+      setErrorMsg("Failed to delete set.");
     } finally {
       setDeleteConfirmId(null);
       setLogModalOpen(false);
@@ -315,42 +361,77 @@ export default function Progress() {
 
   return (
     <LocalizationProvider dateAdapter={AdapterDateFns} adapterLocale={enGB}>
-      <Box sx={{ px: { xs: 2, md: 4 }, pt: { xs: 3, md: 5 }, pb: 10, maxWidth: { xs: 480, md: 900 }, mx: 'auto' }}>
-        <Box sx={{ mb: 3 }}>
-          <Typography sx={{ fontSize: '0.75rem', fontWeight: 700, color: '#00d4ff', textTransform: 'uppercase', letterSpacing: '0.12em', mb: 0.5 }}>Over Time</Typography>
-          <Typography variant="h4" sx={{ fontWeight: 800, lineHeight: 1.1 }}>Progress<br /><Box component="span" sx={{ color: '#00d4ff' }}>Charts 📈</Box></Typography>
+      <Box sx={{ px: { xs: 2, md: 4 }, pt: { xs: 3, md: 5 }, pb: 14, maxWidth: { xs: 480, md: 900 }, mx: "auto" }}>
+        <Box sx={{ mb: 2.5 }}>
+          <Typography sx={{ fontSize: "0.75rem", fontWeight: 700, color: "#00d4ff", textTransform: "uppercase", letterSpacing: "0.12em", mb: 0.5 }}>
+            Over Time
+          </Typography>
+          <Typography variant="h4" sx={{ fontWeight: 800, lineHeight: 1.1 }}>
+            Progress<br />
+            <Box component="span" sx={{ color: "#00d4ff" }}>Charts 📈</Box>
+          </Typography>
+        </Box>
+
+        <Box sx={{ mb: 2.5 }}>
+          <LiftingRestClock
+            clock={restClock}
+            onAttachToNextSet={(payload) => {
+              if (!selectedExercise) {
+                setSuccessMsg(`Captured ${formatClockSeconds(payload.restSeconds)} rest — pick an exercise to log.`);
+                return;
+              }
+              handleOpenNewLog(payload.restSeconds, payload.restMode);
+            }}
+          />
         </Box>
 
         <Box sx={{ mb: 3 }}>
-          <TextField fullWidth size="small" placeholder="Search logged exercises..."
+          <TextField
+            fullWidth
+            size="small"
+            placeholder="Search logged exercises..."
             inputRef={searchInputRef}
             value={search}
-            onChange={e => { setSearch(e.target.value); setSelectedExercise(null); setShowList(true); }}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setSelectedExercise(null);
+              setShowList(true);
+            }}
             onFocus={() => setShowList(true)}
             InputProps={{
-              startAdornment: <InputAdornment position="start"><SearchIcon sx={{ fontSize: '1rem', color: 'text.secondary' }} /></InputAdornment>,
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon sx={{ fontSize: "1rem", color: "text.secondary" }} />
+                </InputAdornment>
+              ),
               endAdornment: search ? (
                 <InputAdornment position="end">
                   <IconButton size="small" onClick={handleClearSearch} edge="end">
-                    <CloseIcon sx={{ fontSize: '1rem' }} />
+                    <CloseIcon sx={{ fontSize: "1rem" }} />
                   </IconButton>
                 </InputAdornment>
               ) : null,
             }}
           />
           {showList && !selectedExercise && filteredExercises.length > 0 && (
-            <Paper sx={{ mt: 0.5, borderRadius: 2, maxHeight: 220, overflowY: 'auto', border: '1px solid rgba(255,255,255,0.1)' }}>
+            <Paper sx={{ mt: 0.5, borderRadius: 2, maxHeight: 220, overflowY: "auto", border: "1px solid rgba(255,255,255,0.1)" }}>
               <List dense disablePadding>
                 {filteredExercises.map((ex, i) => (
                   <React.Fragment key={ex._id}>
-                    {i > 0 && <Divider sx={{ borderColor: 'rgba(255,255,255,0.05)' }} />}
-                    <ListItemButton onClick={() => handleSelectExercise(ex.name)}
-                      sx={{ py: 0.75, bgcolor: selectedExercise === ex.name ? 'rgba(0,212,255,0.08)' : 'transparent', '&:hover': { bgcolor: 'rgba(255,255,255,0.05)' } }}>
+                    {i > 0 && <Divider sx={{ borderColor: "rgba(255,255,255,0.05)" }} />}
+                    <ListItemButton
+                      onClick={() => handleSelectExercise(ex.name)}
+                      sx={{
+                        py: 0.75,
+                        bgcolor: selectedExercise === ex.name ? "rgba(0,212,255,0.08)" : "transparent",
+                        "&:hover": { bgcolor: "rgba(255,255,255,0.05)" },
+                      }}
+                    >
                       <ListItemText
                         primary={ex.name}
                         secondary={ex.subcategory ?? ex.category}
-                        primaryTypographyProps={{ fontSize: '0.88rem', fontWeight: 600 }}
-                        secondaryTypographyProps={{ fontSize: '0.7rem' }}
+                        primaryTypographyProps={{ fontSize: "0.88rem", fontWeight: 600 }}
+                        secondaryTypographyProps={{ fontSize: "0.7rem" }}
                       />
                     </ListItemButton>
                   </React.Fragment>
@@ -361,19 +442,38 @@ export default function Progress() {
         </Box>
 
         {selectedExercise && (
-          <Box sx={{ mb: 2.5, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2 }}>
+          <Box sx={{ mb: 2.5, display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 2 }}>
             <Box sx={{ flex: 1, minWidth: 0 }}>
               {availableEquipments.length > 1 && (
                 <>
-                  <Typography sx={{ fontSize: '0.72rem', color: 'text.secondary', mb: 1, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Equipment Types Used</Typography>
+                  <Typography sx={{ fontSize: "0.72rem", color: "text.secondary", mb: 1, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                    Equipment Types Used
+                  </Typography>
                   <ToggleButtonGroup
-                    value={activeEquipment} exclusive
+                    value={activeEquipment}
+                    exclusive
                     onChange={(_, v) => v && setEquipmentOverride(v)}
                     size="small"
-                    sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, '& .MuiToggleButtonGroup-grouped': { border: 0 }, '& .MuiToggleButton-root': { fontWeight: 700, fontSize: '0.78rem', borderRadius: '10px !important', border: '1px solid rgba(255,255,255,0.1) !important', px: 1.5, py: 0.75, '&.Mui-selected': { bgcolor: 'rgba(0,212,255,0.15)', color: '#00d4ff', borderColor: 'rgba(0,212,255,0.4) !important' } } }}
+                    sx={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: 1,
+                      "& .MuiToggleButtonGroup-grouped": { border: 0 },
+                      "& .MuiToggleButton-root": {
+                        fontWeight: 700,
+                        fontSize: "0.78rem",
+                        borderRadius: "10px !important",
+                        border: "1px solid rgba(255,255,255,0.1) !important",
+                        px: 1.5,
+                        py: 0.75,
+                        "&.Mui-selected": { bgcolor: "rgba(0,212,255,0.15)", color: "#00d4ff", borderColor: "rgba(0,212,255,0.4) !important" },
+                      },
+                    }}
                   >
-                    {availableEquipments.map(eq => (
-                      <ToggleButton key={eq} value={eq}>{EQUIPMENT_EMOJIS[eq] ?? '⚡'} {eq}</ToggleButton>
+                    {availableEquipments.map((eq) => (
+                      <ToggleButton key={eq} value={eq}>
+                        {EQUIPMENT_EMOJIS[eq] ?? "⚡"} {eq}
+                      </ToggleButton>
                     ))}
                   </ToggleButtonGroup>
                 </>
@@ -382,8 +482,17 @@ export default function Progress() {
             <Button
               variant="contained"
               size="small"
-              onClick={handleOpenNewLog}
-              sx={{ fontWeight: 800, bgcolor: '#00d4ff', color: '#000', '&:hover': { bgcolor: '#00b8e6' }, borderRadius: 2, height: 36, whiteSpace: 'nowrap', flexShrink: 0 }}
+              onClick={() => handleOpenNewLog()}
+              sx={{
+                fontWeight: 800,
+                bgcolor: "#00d4ff",
+                color: "#000",
+                "&:hover": { bgcolor: "#00b8e6" },
+                borderRadius: 2,
+                height: 36,
+                whiteSpace: "nowrap",
+                flexShrink: 0,
+              }}
               startIcon={<AddTaskIcon />}
             >
               Log Set
@@ -395,41 +504,54 @@ export default function Progress() {
           <Box sx={{ mb: 3 }}>
             {!isBW ? (
               <>
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(3,1fr)', md: 'repeat(3,1fr)' }, gap: 1.5, mb: 1.5 }}>
-                  {[{ label: 'Current e1RM', value: currentE1RM.toFixed(0), color: '#00d4ff', hi: true }, { label: 'e4RM', value: e4RM.toFixed(0), color: '#f0f0f0' }, { label: 'e8RM', value: e8RM.toFixed(0), color: '#f0f0f0' }].map(s => (
-                    <Paper key={s.label} sx={{ p: 1.5, borderRadius: 3, textAlign: 'center', bgcolor: s.hi ? 'rgba(0,212,255,0.05)' : undefined, border: s.hi ? '1px solid rgba(0,212,255,0.1)' : undefined }}>
-                      <Typography sx={{ fontSize: '1.3rem', fontWeight: 800, color: s.color }}>{s.value}</Typography>
-                      <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase' }}>{s.label}</Typography>
+                <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 1.5, mb: 1.5 }}>
+                  {[
+                    { label: "Current e1RM", value: currentE1RM.toFixed(0), color: "#00d4ff", hi: true },
+                    { label: "e4RM", value: e4RM.toFixed(0), color: "#f0f0f0" },
+                    { label: "e8RM", value: e8RM.toFixed(0), color: "#f0f0f0" },
+                  ].map((s) => (
+                    <Paper key={s.label} sx={{ p: 1.5, borderRadius: 3, textAlign: "center", bgcolor: s.hi ? "rgba(0,212,255,0.05)" : undefined, border: s.hi ? "1px solid rgba(0,212,255,0.1)" : undefined }}>
+                      <Typography sx={{ fontSize: "1.3rem", fontWeight: 800, color: s.color }}>{s.value}</Typography>
+                      <Typography sx={{ fontSize: "0.65rem", color: "text.secondary", fontWeight: 700, textTransform: "uppercase" }}>{s.label}</Typography>
                     </Paper>
                   ))}
                 </Box>
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2,1fr)', md: 'repeat(2,1fr)' }, gap: 1.5, mb: 1.5 }}>
-                  <Paper sx={{ p: 1.5, borderRadius: 3, textAlign: 'center' }}>
-                    <Typography sx={{ fontSize: '0.62rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase', mb: 0.25 }}>Heaviest Lift</Typography>
-                    <Typography sx={{ fontSize: '1.2rem', fontWeight: 800, color: '#ffb800' }}>{heaviestLift > 0 ? `${heaviestLift} ${unit}` : '—'}</Typography>
+                <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 1.5, mb: 1.5 }}>
+                  <Paper sx={{ p: 1.5, borderRadius: 3, textAlign: "center" }}>
+                    <Typography sx={{ fontSize: "0.62rem", color: "text.secondary", fontWeight: 700, textTransform: "uppercase", mb: 0.25 }}>Heaviest Lift</Typography>
+                    <Typography sx={{ fontSize: "1.2rem", fontWeight: 800, color: "#ffb800" }}>{heaviestLift > 0 ? `${heaviestLift} ${unit}` : "—"}</Typography>
                   </Paper>
-                  <Paper sx={{ p: 1.5, borderRadius: 3, textAlign: 'center' }}>
-                    <Typography sx={{ fontSize: '0.62rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase', mb: 0.25 }}>Best Volume</Typography>
-                    <Typography sx={{ fontSize: '1.2rem', fontWeight: 800, color: '#00e096' }}>{bestVolume > 0 ? `${bestVolume} ${unit}` : '—'}</Typography>
+                  <Paper sx={{ p: 1.5, borderRadius: 3, textAlign: "center" }}>
+                    <Typography sx={{ fontSize: "0.62rem", color: "text.secondary", fontWeight: 700, textTransform: "uppercase", mb: 0.25 }}>Best Volume</Typography>
+                    <Typography sx={{ fontSize: "1.2rem", fontWeight: 800, color: "#00e096" }}>{bestVolume > 0 ? `${bestVolume} ${unit}` : "—"}</Typography>
+                  </Paper>
+                  <Paper sx={{ p: 1.5, borderRadius: 3, textAlign: "center" }}>
+                    <Typography sx={{ fontSize: "0.62rem", color: "text.secondary", fontWeight: 700, textTransform: "uppercase", mb: 0.25 }}>Avg Rest</Typography>
+                    <Typography sx={{ fontSize: "1.2rem", fontWeight: 800, color: "#b06aff" }}>{avgRestSec !== null ? formatClockSeconds(avgRestSec) : "—"}</Typography>
                   </Paper>
                 </Box>
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2,1fr)', md: 'repeat(2,1fr)' }, gap: 1.5 }}>
-                  <Paper sx={{ p: 1.5, borderRadius: 3, textAlign: 'center' }}>
-                    <Typography sx={{ fontSize: '0.62rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase', mb: 0.25 }}>Last Strength (4-8)</Typography>
-                    <Typography sx={{ fontSize: '1.1rem', fontWeight: 700 }}>{lastStrength ? `${lastStrength} ${unit}` : '—'}</Typography>
+                <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 1.5 }}>
+                  <Paper sx={{ p: 1.5, borderRadius: 3, textAlign: "center" }}>
+                    <Typography sx={{ fontSize: "0.62rem", color: "text.secondary", fontWeight: 700, textTransform: "uppercase", mb: 0.25 }}>Last Strength (4-8)</Typography>
+                    <Typography sx={{ fontSize: "1.1rem", fontWeight: 700 }}>{lastStrength ? `${lastStrength} ${unit}` : "—"}</Typography>
                   </Paper>
-                  <Paper sx={{ p: 1.5, borderRadius: 3, textAlign: 'center' }}>
-                    <Typography sx={{ fontSize: '0.62rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase', mb: 0.25 }}>Last Hyper (9+)</Typography>
-                    <Typography sx={{ fontSize: '1.1rem', fontWeight: 700 }}>{lastHyper ? `${lastHyper} ${unit}` : '—'}</Typography>
+                  <Paper sx={{ p: 1.5, borderRadius: 3, textAlign: "center" }}>
+                    <Typography sx={{ fontSize: "0.62rem", color: "text.secondary", fontWeight: 700, textTransform: "uppercase", mb: 0.25 }}>Last Hyper (9+)</Typography>
+                    <Typography sx={{ fontSize: "1.1rem", fontWeight: 700 }}>{lastHyper ? `${lastHyper} ${unit}` : "—"}</Typography>
                   </Paper>
                 </Box>
               </>
             ) : (
-              <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 1.5 }}>
-                {[{ label: 'Best Set', value: bestMaxReps, color: '#00d4ff', hi: true }, { label: 'Total Reps', value: bestTotalReps, color: '#00e096', hi: true }, { label: 'Most Sets', value: mostSets, color: '#ffb800' }].map(s => (
-                  <Paper key={s.label} sx={{ p: 1.5, borderRadius: 3, textAlign: 'center', bgcolor: s.hi ? `${s.color}08` : undefined, border: s.hi ? `1px solid ${s.color}22` : undefined }}>
-                    <Typography sx={{ fontSize: '1.3rem', fontWeight: 800, color: s.color }}>{s.value}</Typography>
-                    <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase' }}>{s.label}</Typography>
+              <Box sx={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 1.5 }}>
+                {[
+                  { label: "Best Set", value: bestMaxReps, color: "#00d4ff", hi: true },
+                  { label: "Total Reps", value: bestTotalReps, color: "#00e096", hi: true },
+                  { label: "Most Sets", value: mostSets, color: "#ffb800" },
+                  { label: "Avg Rest", value: avgRestSec !== null ? formatClockSeconds(avgRestSec) : "—", color: "#b06aff" },
+                ].map((s) => (
+                  <Paper key={s.label} sx={{ p: 1.5, borderRadius: 3, textAlign: "center" }}>
+                    <Typography sx={{ fontSize: "1.2rem", fontWeight: 800, color: s.color }}>{s.value}</Typography>
+                    <Typography sx={{ fontSize: "0.62rem", color: "text.secondary", fontWeight: 700, textTransform: "uppercase" }}>{s.label}</Typography>
                   </Paper>
                 ))}
               </Box>
@@ -438,60 +560,125 @@ export default function Progress() {
         )}
 
         {selectedExercise && (
-          <Box sx={{ display: 'flex', gap: 1, mb: 2.5, flexWrap: 'wrap' }}>
-            {currentMetricsList.map(m => (
-              <Chip key={m.value} label={m.label} onClick={() => setMetric(m.value)} sx={{ cursor: 'pointer', fontWeight: 700, bgcolor: metric === m.value ? `${m.color}22` : 'rgba(255,255,255,0.05)', color: metric === m.value ? m.color : 'text.secondary', border: metric === m.value ? `1px solid ${m.color}55` : '1px solid transparent' }} />
+          <Box sx={{ display: "flex", gap: 1, mb: 2.5, flexWrap: "wrap" }}>
+            {currentMetricsList.map((m) => (
+              <Chip
+                key={m.value}
+                label={m.label}
+                onClick={() => setMetric(m.value)}
+                sx={{
+                  cursor: "pointer",
+                  fontWeight: 700,
+                  bgcolor: metric === m.value ? `${m.color}22` : "rgba(255,255,255,0.05)",
+                  color: metric === m.value ? m.color : "text.secondary",
+                  border: metric === m.value ? `1px solid ${m.color}55` : "1px solid transparent",
+                }}
+              />
             ))}
           </Box>
         )}
 
         {selectedExercise && (
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '3fr 2fr' }, gap: { xs: 0, md: 4 }, alignItems: 'start' }}>
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "3fr 2fr" }, gap: { xs: 0, md: 4 }, alignItems: "start" }}>
             <Box>
               {chartData.length > 1 && (
                 <Paper sx={{ p: 2, borderRadius: 3, mb: 3 }}>
-                  <Typography sx={{ fontWeight: 700, mb: 2, fontSize: '0.82rem', color: 'text.secondary' }}>{selectedMetric.label} Trend</Typography>
+                  <Typography sx={{ fontWeight: 700, mb: 2, fontSize: "0.82rem", color: "text.secondary" }}>
+                    {selectedMetric.label} Trend
+                  </Typography>
                   <ResponsiveContainer width="100%" height={250}>
                     <AreaChart data={chartData} margin={{ top: 5, right: 5, bottom: 5, left: -20 }}>
                       <defs>
-                        <linearGradient id="metricGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor={selectedMetric.color} stopOpacity={0.35} /><stop offset="95%" stopColor={selectedMetric.color} stopOpacity={0} /></linearGradient>
+                        <linearGradient id="metricGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor={selectedMetric.color} stopOpacity={0.35} />
+                          <stop offset="95%" stopColor={selectedMetric.color} stopOpacity={0} />
+                        </linearGradient>
                       </defs>
                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                      <XAxis dataKey="timestamp" type="number" scale="time" domain={['dataMin', 'dataMax']} tickFormatter={(tick) => format(new Date(tick), 'MMM d')} tick={{ fill: '#555566', fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={30} />
-                      <YAxis tick={{ fill: '#555566', fontSize: 10 }} axisLine={false} tickLine={false} />
+                      <XAxis
+                        dataKey="timestamp"
+                        type="number"
+                        scale="time"
+                        domain={["dataMin", "dataMax"]}
+                        tickFormatter={(tick) => format(new Date(tick), "MMM d")}
+                        tick={{ fill: "#555566", fontSize: 10 }}
+                        axisLine={false}
+                        tickLine={false}
+                        minTickGap={30}
+                      />
+                      <YAxis tick={{ fill: "#555566", fontSize: 10 }} axisLine={false} tickLine={false} />
                       <Tooltip content={<CustomTooltip isBW={isBW} unit={unit} />} />
-                      <Area type="monotone" dataKey={metric} name={metric} stroke={selectedMetric.color} strokeWidth={2.5} fill="url(#metricGrad)" dot={{ fill: selectedMetric.color, r: 3, strokeWidth: 0 }} activeDot={{ r: 5, strokeWidth: 0 }} />
+                      <Area
+                        type="monotone"
+                        dataKey={metric}
+                        name={metric}
+                        stroke={selectedMetric.color}
+                        strokeWidth={2.5}
+                        fill="url(#metricGrad)"
+                        dot={{ fill: selectedMetric.color, r: 3, strokeWidth: 0 }}
+                        activeDot={{ r: 5, strokeWidth: 0 }}
+                      />
                     </AreaChart>
                   </ResponsiveContainer>
                 </Paper>
               )}
               {chartData.length === 1 && (
-                <Paper sx={{ p: 3, borderRadius: 3, textAlign: 'center', mb: 3 }}><Typography sx={{ fontSize: '1.5rem', mb: 1 }}>📍</Typography><Typography sx={{ color: 'text.secondary', fontSize: '0.9rem' }}>One session logged — keep going to see your trend!</Typography></Paper>
+                <Paper sx={{ p: 3, borderRadius: 3, textAlign: "center", mb: 3 }}>
+                  <Typography sx={{ fontSize: "1.5rem", mb: 1 }}>📍</Typography>
+                  <Typography sx={{ color: "text.secondary", fontSize: "0.9rem" }}>
+                    One session logged — keep going to see your trend!
+                  </Typography>
+                </Paper>
               )}
             </Box>
 
             <Box>
               {chartData.length > 0 && (
                 <>
-                  <Typography sx={{ fontSize: '0.72rem', fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.1em', mb: 1.5 }}>Session History (Tap to Edit)</Typography>
-                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                  <Typography sx={{ fontSize: "0.72rem", fontWeight: 700, color: "text.secondary", textTransform: "uppercase", letterSpacing: "0.1em", mb: 1.5 }}>
+                    Session History (Tap to Edit)
+                  </Typography>
+                  <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
                     {[...chartData].reverse().map((entry, i) => (
-                      <Paper key={i} onClick={() => handleEditOpen(entry.rawSet)} sx={{ px: 2, py: 1.5, borderRadius: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', '&:hover': { bgcolor: 'rgba(255,255,255,0.03)' } }}>
+                      <Paper
+                        key={i}
+                        onClick={() => handleEditOpen(entry.rawSet)}
+                        sx={{ px: 2, py: 1.5, borderRadius: 3, display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer", "&:hover": { bgcolor: "rgba(255,255,255,0.03)" } }}
+                      >
                         <Box sx={{ flex: 1, pr: 2 }}>
-                          <Typography sx={{ fontWeight: 700, fontSize: '0.9rem' }}>
-                            {entry.rawSet.weight > 0 ? displayWeight(entry.rawSet.weight) : (entry.rawSet.equipmentType === 'Bodyweight' ? 'Bodyweight' : 'Unlabeled')}
-                            <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>{' '}× {entry.reps} reps × {entry.sets} sets</Box>
+                          <Typography sx={{ fontWeight: 700, fontSize: "0.9rem" }}>
+                            {entry.rawSet.weight > 0
+                              ? displayWeight(entry.rawSet.weight)
+                              : entry.rawSet.equipmentType === "Bodyweight"
+                                ? "Bodyweight"
+                                : "Unlabeled"}
+                            <Box component="span" sx={{ color: "text.secondary", fontWeight: 400 }}>
+                              {" "}× {entry.reps} reps × {entry.sets} sets
+                            </Box>
                           </Typography>
-                          <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>{entry.date}</Typography>
+                          <Typography sx={{ fontSize: "0.75rem", color: "text.secondary" }}>
+                            {entry.date}
+                            {typeof entry.rawSet.restSeconds === "number" && entry.rawSet.restSeconds > 0
+                              ? ` · Rest ${formatClockSeconds(entry.rawSet.restSeconds)}${entry.rawSet.restInterrupted ? " (10m+)" : ""}`
+                              : ""}
+                          </Typography>
                           {entry.rawSet.notes && (
-                            <Typography sx={{ fontSize: '0.7rem', color: 'text.secondary', fontStyle: 'italic', mt: 0.5 }}>"{entry.rawSet.notes}"</Typography>
+                            <Typography sx={{ fontSize: "0.7rem", color: "text.secondary", fontStyle: "italic", mt: 0.5 }}>
+                              "{entry.rawSet.notes}"
+                            </Typography>
                           )}
                         </Box>
-                        <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
+                        <Box sx={{ textAlign: "right", flexShrink: 0 }}>
                           {isBW ? (
-                            <><Typography sx={{ fontWeight: 800, fontSize: '0.9rem', color: '#00d4ff' }}>{entry.totalReps}</Typography><Typography sx={{ fontSize: '0.65rem', color: 'text.secondary' }}>Total Reps</Typography></>
+                            <>
+                              <Typography sx={{ fontWeight: 800, fontSize: "0.9rem", color: "#00d4ff" }}>{entry.totalReps}</Typography>
+                              <Typography sx={{ fontSize: "0.65rem", color: "text.secondary" }}>Total Reps</Typography>
+                            </>
                           ) : (
-                            <><Typography sx={{ fontWeight: 800, fontSize: '0.9rem', color: '#00d4ff' }}>{entry.e1rm > 0 ? entry.e1rm.toFixed(0) : '—'}</Typography><Typography sx={{ fontSize: '0.65rem', color: 'text.secondary' }}>e1RM</Typography></>
+                            <>
+                              <Typography sx={{ fontWeight: 800, fontSize: "0.9rem", color: "#00d4ff" }}>{entry.e1rm > 0 ? entry.e1rm.toFixed(0) : "—"}</Typography>
+                              <Typography sx={{ fontSize: "0.65rem", color: "text.secondary" }}>e1RM</Typography>
+                            </>
                           )}
                         </Box>
                       </Paper>
@@ -504,41 +691,85 @@ export default function Progress() {
         )}
 
         {!selectedExercise && (
-          <Paper sx={{ p: 3, borderRadius: 3, textAlign: 'center', mb: 3, bgcolor: 'transparent', border: '1px dashed rgba(255,255,255,0.1)' }}>
-            <Typography sx={{ fontSize: '1.5rem', mb: 1 }}>🔍</Typography>
-            <Typography sx={{ color: 'text.secondary', fontSize: '0.9rem' }}>Search for a logged exercise above<br />to see your progress dashboard</Typography>
+          <Paper sx={{ p: 3, borderRadius: 3, textAlign: "center", mb: 3, bgcolor: "transparent", border: "1px dashed rgba(255,255,255,0.1)" }}>
+            <Typography sx={{ fontSize: "1.5rem", mb: 1 }}>🔍</Typography>
+            <Typography sx={{ color: "text.secondary", fontSize: "0.9rem" }}>
+              Search for a logged exercise above<br />to see your progress dashboard
+            </Typography>
           </Paper>
         )}
 
-        {/* UNIFIED LOG/EDIT MODAL */}
-        <Dialog open={logModalOpen} onClose={() => { setLogModalOpen(false); setEditingId(null); }} PaperProps={{ sx: { bgcolor: '#16171a', borderRadius: 4, border: '1px solid rgba(255,255,255,0.1)', width: '100%', maxWidth: 400 } }}>
-          <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pb: 1 }}>
-            <Typography sx={{ fontWeight: 800, color: '#00d4ff' }}>{editingId ? 'Edit Entry ✏️' : 'Log Completed Set'}</Typography>
-            <IconButton onClick={() => { setLogModalOpen(false); setEditingId(null); }} size="small" sx={{ color: '#8a8a9a' }}><CloseIcon /></IconButton>
+        <Dialog
+          open={logModalOpen}
+          onClose={() => {
+            setLogModalOpen(false);
+            setEditingId(null);
+          }}
+          PaperProps={{ sx: { bgcolor: "#16171a", borderRadius: 4, border: "1px solid rgba(255,255,255,0.1)", width: "100%", maxWidth: 420 } }}
+        >
+          <DialogTitle sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", pb: 1 }}>
+            <Typography sx={{ fontWeight: 800, color: "#00d4ff" }}>{editingId ? "Edit Entry ✏️" : "Log Completed Set"}</Typography>
+            <IconButton onClick={() => { setLogModalOpen(false); setEditingId(null); }} size="small" sx={{ color: "#8a8a9a" }}>
+              <CloseIcon />
+            </IconButton>
           </DialogTitle>
           <DialogContent>
             <Typography variant="h5" sx={{ fontWeight: 900, mb: 2 }}>{selectedExercise}</Typography>
-            <DateTimePicker label="Date & Time" value={new Date(logTimestamp)} onChange={(v) => v && setLogTimestamp(v.getTime())} format="MMM d, yyyy '·' h:mm a" slotProps={{ textField: { size: 'small', fullWidth: true, sx: { mb: 2 } } }} />
+            <DateTimePicker
+              label="Date & Time"
+              value={new Date(logTimestamp)}
+              onChange={(v) => v && setLogTimestamp(v.getTime())}
+              format="MMM d, yyyy '·' h:mm a"
+              slotProps={{ textField: { size: "small", fullWidth: true, sx: { mb: 2 } } }}
+            />
             <FormControl fullWidth size="small">
               <InputLabel>Equipment</InputLabel>
               <Select value={logEquipment} onChange={(e) => setLogEquipment(e.target.value)} label="Equipment">
-                <MenuItem value="Bodyweight">Bodyweight</MenuItem><MenuItem value="Barbell">Barbell</MenuItem><MenuItem value="Dumbbell">Dumbbell</MenuItem><MenuItem value="Smith">Smith</MenuItem><MenuItem value="Machine/Cable">Machine/Cable</MenuItem><MenuItem value="Other">Other</MenuItem>
+                <MenuItem value="Bodyweight">Bodyweight</MenuItem>
+                <MenuItem value="Barbell">Barbell</MenuItem>
+                <MenuItem value="Dumbbell">Dumbbell</MenuItem>
+                <MenuItem value="Smith">Smith</MenuItem>
+                <MenuItem value="Machine/Cable">Machine/Cable</MenuItem>
+                <MenuItem value="Other">Other</MenuItem>
               </Select>
             </FormControl>
-            <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
-              <TextField fullWidth type="text" inputMode="decimal" label={`Weight (${unit})`} placeholder={ghostWeight ? `Target: ${ghostWeight}` : ''} value={logWeight} onChange={e => setLogWeight(e.target.value)} />
-              <TextField fullWidth type="text" inputMode="numeric" label="Reps" placeholder={ghostReps ? `Target: ${ghostReps}` : ''} value={logReps} onChange={e => setLogReps(e.target.value)} />
-              <TextField fullWidth type="text" inputMode="numeric" label="Sets" placeholder={ghostSets ? `Target: ${ghostSets}` : ''} value={logSets} onChange={e => setLogSets(e.target.value)} />
+            <Box sx={{ display: "flex", gap: 1, mt: 2 }}>
+              <TextField fullWidth type="text" inputMode="decimal" label={`Weight (${unit})`} placeholder={ghostWeight ? `Target: ${ghostWeight}` : ""} value={logWeight} onChange={(e) => setLogWeight(e.target.value)} />
+              <TextField fullWidth type="text" inputMode="numeric" label="Reps" placeholder={ghostReps ? `Target: ${ghostReps}` : ""} value={logReps} onChange={(e) => setLogReps(e.target.value)} />
+              <TextField fullWidth type="text" inputMode="numeric" label="Sets" placeholder={ghostSets ? `Target: ${ghostSets}` : ""} value={logSets} onChange={(e) => setLogSets(e.target.value)} />
             </Box>
-            <TextField fullWidth label="Notes (optional)" size="small" multiline rows={2} value={logNotes} onChange={e => setLogNotes(e.target.value)} sx={{ mt: 2 }} />
+            <Box sx={{ display: "flex", gap: 1, mt: 2 }}>
+              <TextField
+                fullWidth
+                size="small"
+                type="number"
+                label="Rest before set (sec)"
+                placeholder="e.g. 120"
+                value={logRestSec}
+                onChange={(e) => setLogRestSec(e.target.value)}
+              />
+              <FormControl size="small" sx={{ minWidth: 130 }}>
+                <InputLabel>Rest Mode</InputLabel>
+                <Select value={logRestMode} onChange={(e) => setLogRestMode(e.target.value as any)} label="Rest Mode">
+                  <MenuItem value="timer">Timer</MenuItem>
+                  <MenuItem value="stopwatch">Stopwatch</MenuItem>
+                </Select>
+              </FormControl>
+            </Box>
+            <TextField fullWidth label="Notes (optional)" size="small" multiline rows={2} value={logNotes} onChange={(e) => setLogNotes(e.target.value)} sx={{ mt: 2 }} />
           </DialogContent>
           <DialogActions sx={{ p: 2 }}>
-            {editingId && <Button color="error" onClick={() => setDeleteConfirmId(editingId)} sx={{ fontWeight: 700, mr: 'auto' }}>Delete</Button>}
-            <Button fullWidth variant="contained" onClick={handleSaveLogToDB} disabled={isSavingLog} sx={{ bgcolor: '#00d4ff', color: '#000' }}>{editingId ? 'Update ✅' : 'Save Log ✅'}</Button>
+            {editingId && (
+              <Button color="error" onClick={() => setDeleteConfirmId(editingId)} sx={{ fontWeight: 700, mr: "auto" }}>
+                Delete
+              </Button>
+            )}
+            <Button fullWidth variant="contained" onClick={handleSaveLogToDB} disabled={isSavingLog} sx={{ bgcolor: "#00d4ff", color: "#000" }}>
+              {editingId ? "Update ✅" : "Save Log ✅"}
+            </Button>
           </DialogActions>
         </Dialog>
 
-        {/* DELETE CONFIRMATION */}
         <Dialog open={!!deleteConfirmId} onClose={() => setDeleteConfirmId(null)}>
           <DialogTitle sx={{ fontWeight: 800 }}>Delete Set?</DialogTitle>
           <DialogActions sx={{ p: 2 }}>
@@ -547,8 +778,12 @@ export default function Progress() {
           </DialogActions>
         </Dialog>
 
-        <Snackbar open={!!successMsg} autoHideDuration={2000} onClose={() => setSuccessMsg('')}><Alert severity="success">{successMsg}</Alert></Snackbar>
-        <Snackbar open={!!errorMsg} autoHideDuration={3000} onClose={() => setErrorMsg('')}><Alert severity="error">{errorMsg}</Alert></Snackbar>
+        <Snackbar open={!!successMsg} autoHideDuration={2000} onClose={() => setSuccessMsg("")}>
+          <Alert severity="success">{successMsg}</Alert>
+        </Snackbar>
+        <Snackbar open={!!errorMsg} autoHideDuration={3000} onClose={() => setErrorMsg("")}>
+          <Alert severity="error">{errorMsg}</Alert>
+        </Snackbar>
       </Box>
     </LocalizationProvider>
   );
