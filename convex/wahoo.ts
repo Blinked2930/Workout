@@ -1,9 +1,81 @@
 import { v } from "convex/values";
-import { action, internalMutation, internalQuery, query } from "./_generated/server";
+import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 
 const WAHOO_TOKEN_URL = "https://api.wahooligan.com/oauth/token";
 const WAHOO_WORKOUTS_URL = "https://api.wahooligan.com/v1/workouts";
+
+type ZoneMinutes = {
+  zone1Minutes?: number;
+  zone2Minutes?: number;
+  zone3Minutes?: number;
+  zone4Minutes?: number;
+  zone5Minutes?: number;
+};
+
+function toRoundedMinutes(seconds: unknown): number | undefined {
+  const n = Number(seconds);
+  if (!Number.isFinite(n) || n <= 0) return undefined;
+  return Math.round((n / 60) * 10) / 10;
+}
+
+function extractZoneMinutes(workout: any, summary: any): ZoneMinutes {
+  const candidates = [
+    summary?.heart_rate_zones,
+    summary?.zones,
+    workout?.heart_rate_zones,
+    workout?.zones,
+  ].filter(Boolean);
+
+  for (const list of candidates) {
+    if (!Array.isArray(list)) continue;
+    const out: ZoneMinutes = {};
+    for (const item of list) {
+      const zoneNum = Number(item?.zone ?? item?.zone_number ?? item?.id);
+      const secs =
+        item?.duration_seconds ??
+        item?.time_in_zone_seconds ??
+        item?.seconds ??
+        (item?.duration_minutes !== undefined ? Number(item.duration_minutes) * 60 : undefined);
+      const mins = toRoundedMinutes(secs);
+      if (mins === undefined) continue;
+      if (zoneNum === 1) out.zone1Minutes = mins;
+      else if (zoneNum === 2) out.zone2Minutes = mins;
+      else if (zoneNum === 3) out.zone3Minutes = mins;
+      else if (zoneNum === 4) out.zone4Minutes = mins;
+      else if (zoneNum === 5) out.zone5Minutes = mins;
+    }
+    if (Object.keys(out).length > 0) return out;
+  }
+
+  const direct: ZoneMinutes = {
+    zone1Minutes: toRoundedMinutes(summary?.zone_1_seconds ?? summary?.time_in_zone_1),
+    zone2Minutes: toRoundedMinutes(summary?.zone_2_seconds ?? summary?.time_in_zone_2),
+    zone3Minutes: toRoundedMinutes(summary?.zone_3_seconds ?? summary?.time_in_zone_3),
+    zone4Minutes: toRoundedMinutes(summary?.zone_4_seconds ?? summary?.time_in_zone_4),
+    zone5Minutes: toRoundedMinutes(summary?.zone_5_seconds ?? summary?.time_in_zone_5),
+  };
+
+  return direct;
+}
+
+function pickPrimaryZone(zones: ZoneMinutes, avgHr?: number): string {
+  const entries: Array<[string, number]> = [
+    ["Zone 1", zones.zone1Minutes ?? 0],
+    ["Zone 2", zones.zone2Minutes ?? 0],
+    ["Zone 3", zones.zone3Minutes ?? 0],
+    ["Zone 4", zones.zone4Minutes ?? 0],
+    ["Zone 5", zones.zone5Minutes ?? 0],
+  ];
+  const best = entries.reduce((acc, cur) => (cur[1] > acc[1] ? cur : acc), ["", 0]);
+  if (best[1] > 0) return best[0];
+
+  if (avgHr && avgHr > 170) return "Zone 5";
+  if (avgHr && avgHr > 150) return "Zone 4";
+  if (avgHr && avgHr > 135) return "Zone 3";
+  if (avgHr && avgHr < 115) return "Zone 1";
+  return "Zone 2";
+}
 
 export const getConnectionStatus = query({
   args: {},
@@ -80,6 +152,18 @@ export const disconnectInternal = internalMutation({
       .withIndex("by_key", (q) => q.eq("key", "default"))
       .first();
     if (existing) await ctx.db.delete(existing._id);
+  },
+});
+
+export const disconnect = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const existing = await ctx.db
+      .query("wahooConnections")
+      .withIndex("by_key", (q) => q.eq("key", "default"))
+      .first();
+    if (existing) await ctx.db.delete(existing._id);
+    return { ok: true };
   },
 });
 
@@ -164,6 +248,10 @@ export const syncRecentWorkouts = action({
 
     const payload = await res.json();
     const workouts: any[] = Array.isArray(payload?.workouts) ? payload.workouts : [];
+
+    // Temporary diagnostic log: remove once you inspect the Wahoo workout payload keys in Convex Logs.
+    console.log("WAHOO_SAMPLE_WORKOUT", JSON.stringify(workouts[0] ?? null));
+
     let imported = 0;
 
     for (const w of workouts) {
@@ -174,11 +262,8 @@ export const syncRecentWorkouts = action({
       if (!durationMin) continue;
 
       const avgHr = summary?.heart_rate_avg ? Number(summary.heart_rate_avg) : undefined;
-      let zone = "Zone 2";
-      if (avgHr && avgHr > 170) zone = "Zone 5";
-      else if (avgHr && avgHr > 150) zone = "Zone 4";
-      else if (avgHr && avgHr > 135) zone = "Zone 3";
-      else if (avgHr && avgHr < 115) zone = "Zone 1";
+      const zones = extractZoneMinutes(w, summary);
+      const zone = pickPrimaryZone(zones, avgHr);
 
       await ctx.runMutation(internal.wahoo.upsertCardioFromWahooInternal, {
         externalId: `wahoo_${w.id}`,
@@ -191,6 +276,7 @@ export const syncRecentWorkouts = action({
         avgHeartRate: avgHr,
         maxHeartRate: summary?.heart_rate_max ? Number(summary.heart_rate_max) : undefined,
         timestamp: w.starts ? new Date(w.starts).getTime() : Date.now(),
+        ...zones,
       });
       imported++;
     }
@@ -209,6 +295,11 @@ export const upsertCardioFromWahooInternal = internalMutation({
     avgHeartRate: v.optional(v.number()),
     maxHeartRate: v.optional(v.number()),
     timestamp: v.number(),
+    zone1Minutes: v.optional(v.number()),
+    zone2Minutes: v.optional(v.number()),
+    zone3Minutes: v.optional(v.number()),
+    zone4Minutes: v.optional(v.number()),
+    zone5Minutes: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db
