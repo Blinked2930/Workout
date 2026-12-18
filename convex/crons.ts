@@ -1,5 +1,5 @@
 import { cronJobs } from "convex/server";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 
 const crons = cronJobs();
 
@@ -15,6 +15,13 @@ crons.weekly(
   "send-weekly-summary",
   { dayOfWeek: "sunday", hourUTC: 21, minuteUTC: 55 },
   api.summary.sendWeeklySummary
+);
+
+// Safety-net sync for Wahoo workouts in case a webhook is missed
+crons.interval(
+  "sync-wahoo-workouts",
+  { hours: 3 },
+  internal.wahoo.syncRecentWorkoutsInternal
 );
 
 export default crons;

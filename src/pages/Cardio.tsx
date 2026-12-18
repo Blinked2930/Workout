@@ -20,6 +20,7 @@ import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 
 const MOVEMENT_TYPES = [
   { value: 'Run', emoji: '🏃' },
+  { value: 'Running', emoji: '🏃' },
   { value: 'Walk', emoji: '🚶' },
   { value: 'Bike', emoji: '🚴' },
   { value: 'Swim', emoji: '🏊' },
@@ -233,9 +234,25 @@ export default function Cardio() {
     'Zone 1': 0, 'Zone 2': 0, 'Zone 3': 0, 'Zone 4': 0, 'Zone 5': 0,
   };
 
-  thisWeek?.forEach(s => {
-    let key = s.zone;
-    if (key === 'Anaerobic') key = 'Zone 5';
+  thisWeek?.forEach((s: any) => {
+    const hasZoneSplits =
+      (s.zone1Minutes ?? 0) +
+        (s.zone2Minutes ?? 0) +
+        (s.zone3Minutes ?? 0) +
+        (s.zone4Minutes ?? 0) +
+        (s.zone5Minutes ?? 0) >
+      0;
+
+    if (hasZoneSplits) {
+      zoneMinutes['Zone 1'] += s.zone1Minutes ?? 0;
+      zoneMinutes['Zone 2'] += s.zone2Minutes ?? 0;
+      zoneMinutes['Zone 3'] += s.zone3Minutes ?? 0;
+      zoneMinutes['Zone 4'] += s.zone4Minutes ?? 0;
+      zoneMinutes['Zone 5'] += s.zone5Minutes ?? 0;
+      return;
+    }
+
+    const key = s.zone === 'Anaerobic' ? 'Zone 5' : s.zone;
     if (zoneMinutes[key] !== undefined) {
       zoneMinutes[key] += s.duration;
     } else {
@@ -243,12 +260,12 @@ export default function Cardio() {
     }
   });
 
-  const z2Mins = zoneMinutes['Zone 2'];
-  const z3Mins = zoneMinutes['Zone 3'];
+  const z2Mins = Math.round(zoneMinutes['Zone 2']);
+  const z3Mins = Math.round(zoneMinutes['Zone 3']);
   const totalZ23 = z2Mins + z3Mins;
 
-  const z4Mins = zoneMinutes['Zone 4'];
-  const z5Mins = zoneMinutes['Zone 5'];
+  const z4Mins = Math.round(zoneMinutes['Zone 4']);
+  const z5Mins = Math.round(zoneMinutes['Zone 5']);
   const totalZ45 = z4Mins + z5Mins;
 
   const handleOpen = () => { setForm(emptyForm()); setOpen(true); };
@@ -440,7 +457,7 @@ export default function Cardio() {
         {ZONES.map(({ value, emoji, color }) => (
           <Box key={value} sx={{ p: 1.1, borderRadius: 0.75, textAlign: 'center', bgcolor: `${color}0D`, border: `1px solid ${color}33` }}>
             <Typography sx={{ fontSize: '1.15rem', mb: 0.2 }}>{emoji}</Typography>
-            <Typography sx={{ fontWeight: 800, fontSize: '0.95rem', color }}>{zoneMinutes[value] || 0}m</Typography>
+            <Typography sx={{ fontWeight: 800, fontSize: '0.95rem', color }}>{Math.round(zoneMinutes[value] || 0)}m</Typography>
             <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', fontWeight: 700 }}>{value}</Typography>
           </Box>
         ))}
@@ -458,10 +475,22 @@ export default function Cardio() {
         </Box>
       ) : (
         <Box sx={{ border: '1px solid rgba(255,255,255,0.07)', borderRadius: 1, overflow: 'hidden', bgcolor: 'rgba(255,255,255,0.02)' }}>
-          {sessions?.slice(0, 20).map((session, i) => {
+          {sessions?.slice(0, 20).map((session: any, i: number) => {
             const mt = MOVEMENT_TYPES.find(m => m.value === session.movementType);
             const normZone = session.zone === 'Anaerobic' ? 'Zone 5' : session.zone;
             const zoneInfo = ZONES.find(z => z.value === normZone) || ZONES[1];
+            const zonePills = [
+              session.zone1Minutes ? `Z1 ${Math.round(session.zone1Minutes)}m` : null,
+              session.zone2Minutes ? `Z2 ${Math.round(session.zone2Minutes)}m` : null,
+              session.zone3Minutes ? `Z3 ${Math.round(session.zone3Minutes)}m` : null,
+              session.zone4Minutes ? `Z4 ${Math.round(session.zone4Minutes)}m` : null,
+              session.zone5Minutes ? `Z5 ${Math.round(session.zone5Minutes)}m` : null,
+            ].filter(Boolean);
+
+            const paceLabel =
+              session.avgSpeedMps && session.avgSpeedMps > 0
+                ? `${(26.8224 / session.avgSpeedMps).toFixed(1)} min/mi`
+                : null;
 
             return (
               <Box
@@ -478,17 +507,30 @@ export default function Cardio() {
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                   <Typography sx={{ fontSize: '1.3rem' }}>{mt?.emoji ?? '⚡'}</Typography>
                   <Box>
-                    <Typography sx={{ fontWeight: 700, fontSize: '0.9rem' }}>
-                      {session.movementType}
-                      {session.distance ? ` · ${session.distance} mi` : ''}
-                    </Typography>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+                      <Typography sx={{ fontWeight: 700, fontSize: '0.9rem' }}>
+                        {session.movementType}
+                        {session.distance ? ` · ${session.distance} mi` : ''}
+                      </Typography>
+                      {session.source === 'wahoo' && (
+                        <Chip label="Wahoo" size="small" sx={{ height: 18, fontSize: '0.62rem', fontWeight: 800, bgcolor: 'rgba(0,212,255,0.14)', color: '#00d4ff' }} />
+                      )}
+                    </Box>
                     <Typography sx={{ fontSize: '0.72rem', color: 'text.secondary' }}>
                       {format(new Date(session.timestamp), "MMM d, h:mm a")}
                       {session.rpe ? ` · RPE ${session.rpe}` : ''}
+                      {paceLabel ? ` · ${paceLabel}` : ''}
+                      {session.calories ? ` · ${Math.round(session.calories)} kcal` : ''}
+                      {session.ascentMeters ? ` · ↑ ${Math.round(session.ascentMeters)}m` : ''}
                     </Typography>
                     {session.avgHeartRate && (
                       <Typography sx={{ fontSize: '0.7rem', color: '#ff4d6d', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25 }}>
                         <FavoriteIcon sx={{ fontSize: '0.75rem' }} /> Avg {session.avgHeartRate} bpm {session.maxHeartRate ? `(Max ${session.maxHeartRate})` : ''}
+                      </Typography>
+                    )}
+                    {zonePills.length > 0 && (
+                      <Typography sx={{ fontSize: '0.68rem', color: 'text.secondary', mt: 0.25 }}>
+                        {zonePills.join(' · ')}
                       </Typography>
                     )}
                   </Box>
