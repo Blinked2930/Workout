@@ -21,6 +21,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import AddTaskIcon from "@mui/icons-material/AddTask";
 import { useUnit } from "../context/UnitContext";
 import { formatClockSeconds } from "../components/LiftingRestClock";
+import { rankExercises } from "../utils/exerciseSearch";
 
 const WEIGHTED_METRICS = [
   { value: "e1rm", label: "Est. 1RM", color: "#00d4ff" },
@@ -158,8 +159,7 @@ export default function Progress() {
   const filteredExercises = useMemo(() => {
     if (!exercises) return [];
     const withHistory = exercises.filter((e) => exercisesWithHistory.has(e.name));
-    if (!search) return withHistory.slice(0, 30);
-    return withHistory.filter((e) => e.name.toLowerCase().includes(search.toLowerCase())).slice(0, 25);
+    return rankExercises(withHistory, search, { limit: search.trim() ? 25 : 30 });
   }, [exercises, search, exercisesWithHistory]);
 
   const historyForSelected = useMemo(() => {

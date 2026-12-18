@@ -29,6 +29,7 @@ import {
   type RestClockMode,
   type RestTelemetryPayload,
 } from '../components/LiftingRestClock';
+import { rankExercises } from '../utils/exerciseSearch';
 
 interface WorkoutBlockItem {
   name: string;
@@ -227,28 +228,27 @@ export default function Manual() {
 
   const displayedExercises = useMemo(() => {
     if (!Array.isArray(exercisesDB)) return [];
-    return exercisesDB.filter(ex => {
+    const byTaxonomy = exercisesDB.filter(ex => {
       const catMatch = activeCategory === 'All' || String(ex?.category || '') === activeCategory;
       const subMatch = activeSubcategory === 'All' || String(ex?.subcategory || '') === activeSubcategory;
-      const searchMatch = !setupSearch || String(ex?.name || '').toLowerCase().includes(setupSearch.toLowerCase());
-      return catMatch && subMatch && searchMatch;
+      return catMatch && subMatch;
     });
+    return rankExercises(byTaxonomy, setupSearch);
   }, [exercisesDB, activeCategory, activeSubcategory, setupSearch]);
 
   const filteredAddExercises = useMemo(() => {
     if (!Array.isArray(exercisesDB)) return [];
-    return exercisesDB.filter(ex => {
+    const byTaxonomy = exercisesDB.filter(ex => {
       const catMatch = addCategory === 'All' || String(ex?.category || '') === addCategory;
       const subMatch = addSubcategory === 'All' || String(ex?.subcategory || '') === addSubcategory;
-      const searchMatch = !addSearch || String(ex?.name || '').toLowerCase().includes(addSearch.toLowerCase());
-      return catMatch && subMatch && searchMatch;
+      return catMatch && subMatch;
     });
+    return rankExercises(byTaxonomy, addSearch);
   }, [exercisesDB, addCategory, addSubcategory, addSearch]);
 
   const filteredSwapExercises = useMemo(() => {
     if (!Array.isArray(exercisesDB)) return [];
-    if (!swapSearch) return exercisesDB.slice(0, 15);
-    return exercisesDB.filter(ex => String(ex?.name || '').toLowerCase().includes(swapSearch.toLowerCase())).slice(0, 15);
+    return rankExercises(exercisesDB, swapSearch, { limit: 15 });
   }, [exercisesDB, swapSearch]);
 
   const handleToggleExerciseSelection = (name: string) => {

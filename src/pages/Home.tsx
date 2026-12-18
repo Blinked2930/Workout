@@ -20,6 +20,7 @@ import { useUnit } from '../context/UnitContext';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { useNavigate } from 'react-router-dom';
 import { formatClockSeconds, type RestClockMode } from '../components/LiftingRestClock';
+import { rankExercises } from '../utils/exerciseSearch';
 
 const CATEGORIES = ['Push', 'Pull', 'Legs', 'Extra'];
 const CATEGORY_EMOJI: Record<string, string> = { Push: '🫸', Pull: '🫷', Legs: '🦵', Extra: '⚡' };
@@ -31,16 +32,6 @@ const EQUIPMENT_TYPES = [
   { value: 'Bodyweight', emoji: '🤸' },
   { value: 'Other', emoji: '⚡' },
 ];
-
-function matchesSearch(ex: any, query: string): boolean {
-  if (ex?.isArchived) return false;
-  if (!query) return true;
-  const q = query.toLowerCase();
-  if (ex?.name?.toLowerCase().includes(q)) return true;
-  if (ex?.subcategory?.toLowerCase().includes(q)) return true;
-  if (ex?.category?.toLowerCase().includes(q)) return true;
-  return false;
-}
 
 function StatCard({ label, value, sub, color = '#00d4ff' }: { label: string; value: string | number; sub?: string; color?: string; }) {
   return (
@@ -112,10 +103,10 @@ export default function Home() {
 
   const filteredExercises = useMemo(() => {
     if (!allExercises) return [];
-    return allExercises.filter(ex => {
-      const matchesCat = !filterCat || ex?.category === filterCat;
-      return matchesCat && matchesSearch(ex, exerciseSearch);
-    }).slice(0, 30);
+    const byCategory = filterCat
+      ? allExercises.filter(ex => ex?.category === filterCat)
+      : allExercises;
+    return rankExercises(byCategory, exerciseSearch, { limit: 30 });
   }, [allExercises, filterCat, exerciseSearch]);
 
   const totalSets = thisWeeksLifts?.reduce((a, l) => a + l.sets, 0) ?? 0;
