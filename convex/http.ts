@@ -1,11 +1,9 @@
-// convex/http.ts
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 
 const http = httpRouter();
 
-// Existing Make.com cardio webhook endpoint
 http.route({
   path: "/make-cardio-webhook",
   method: "POST",
@@ -46,37 +44,52 @@ http.route({
   }),
 });
 
-// WAHOO API WEBHOOK INGESTION
 http.route({
   path: "/wahoo-webhook",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
     try {
       const body = await request.json();
-      const workout = body.workout || body;
+      const workout = body?.workout || body;
+      const summary = workout?.workout_summary || workout;
 
-      const movementType = workout.workout_type_name || "Bike";
-      const duration = Math.round((workout.duration_total_seconds || 0) / 60);
+      const movementType = workout?.name || workout?.workout_type_name || "Bike";
+      const seconds = Number(
+        summary?.duration_active_accum ??
+          workout?.duration_total_seconds ??
+          0
+      );
+      const duration = Math.round(seconds / 60);
 
-      if (!duration) return new Response(JSON.stringify({ status: "ignored" }), { status: 200 });
+      if (!duration) {
+        return new Response(JSON.stringify({ status: "ignored" }), { status: 200 });
+      }
 
-      // Determine primary zone based on heart rate thresholds
-      const avgHr = workout.heart_rate_avg;
+      const avgHr = Number(summary?.heart_rate_avg ?? workout?.heart_rate_avg ?? 0) || undefined;
       let zone = "Zone 2";
-      if (avgHr > 170) zone = "Zone 5";
-      else if (avgHr > 150) zone = "Zone 4";
-      else if (avgHr > 135) zone = "Zone 3";
+      if (avgHr && avgHr > 170) zone = "Zone 5";
+      else if (avgHr && avgHr > 150) zone = "Zone 4";
+      else if (avgHr && avgHr > 135) zone = "Zone 3";
+      else if (avgHr && avgHr < 115) zone = "Zone 1";
 
-      await ctx.runMutation(api.cardio.logCardioFromWebhook, {
-        externalId: String(workout.id || Date.now()),
-        source: "wahoo",
+      const rawId = workout?.id ?? summary?.id ?? Date.now();
+      const distanceMeters = summary?.distance_accum ?? workout?.distance_meters;
+
+      await ctx.runMutation(internal.wahoo.upsertCardioFromWahooInternal, {
+        externalId: `wahoo_${rawId}`,
         movementType,
         duration,
-        distance: workout.distance_meters ? parseFloat((workout.distance_meters * 0.000621371).toFixed(2)) : undefined,
+        distance: distanceMeters
+          ? Number((Number(distanceMeters) * 0.000621371).toFixed(2))
+          : undefined,
         zone,
         avgHeartRate: avgHr,
-        maxHeartRate: workout.heart_rate_max,
-        timestamp: workout.starts_at ? new Date(workout.starts_at).getTime() : Date.now(),
+        maxHeartRate: Number(summary?.heart_rate_max ?? workout?.heart_rate_max ?? 0) || undefined,
+        timestamp: workout?.starts
+          ? new Date(workout.starts).getTime()
+          : workout?.starts_at
+            ? new Date(workout.starts_at).getTime()
+            : Date.now(),
       });
 
       return new Response(JSON.stringify({ success: true }), { status: 200 });
@@ -86,15 +99,26 @@ http.route({
   }),
 });
 
-// WAHOO OAUTH CALLBACK ENDPOINT
 http.route({
   path: "/wahoo-auth-callback",
   method: "GET",
-  handler: httpAction(async (_, request) => {
+  handler: httpAction(async (ctx, request) => {
     const url = new URL(request.url);
     const code = url.searchParams.get("code");
+    const error = url.searchParams.get("error");
+
+    if (error || !code) {
+      return new Response(
+        `<html><body><h2>Wahoo connection failed: ${error ?? "missing code"}</h2></body></html>`,
+        { status: 400, headers: { "Content-Type": "text/html" } }
+      );
+    }
+
+    const redirectUri = `${url.origin}/wahoo-auth-callback`;
+    await ctx.runAction(api.wahoo.exchangeCodeForTokens, { code, redirectUri });
+
     return new Response(
-      `<html><body><h2>Wahoo Connected Successfully! Code: ${code}</h2><script>setTimeout(() => window.close(), 2000)</script></body></html>`,
+      `<html><body><h2>Wahoo Connected!</h2><script>setTimeout(() => window.close(), 1500)</script></body></html>`,
       { headers: { "Content-Type": "text/html" } }
     );
   }),

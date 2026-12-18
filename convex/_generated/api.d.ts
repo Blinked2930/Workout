@@ -21,6 +21,7 @@ import type * as migrate from "../migrate.js";
 import type * as seed from "../seed.js";
 import type * as summary from "../summary.js";
 import type * as users from "../users.js";
+import type * as wahoo from "../wahoo.js";
 import type * as weeklyGoals from "../weeklyGoals.js";
 
 import type {
@@ -43,6 +44,7 @@ declare const fullApi: ApiFromModules<{
   seed: typeof seed;
   summary: typeof summary;
   users: typeof users;
+  wahoo: typeof wahoo;
   weeklyGoals: typeof weeklyGoals;
 }>;
 

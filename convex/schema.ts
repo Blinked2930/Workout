@@ -39,7 +39,6 @@ export default defineSchema({
     notes: v.optional(v.string()),
     volume: v.number(),
     e1rm: v.optional(v.number()),
-    // Rest / Stopwatch telemetry (seconds before this set)
     restSeconds: v.optional(v.number()),
     restTargetSeconds: v.optional(v.number()),
     restMode: v.optional(v.union(v.literal("timer"), v.literal("stopwatch"))),
@@ -56,9 +55,29 @@ export default defineSchema({
     rpe: v.optional(v.number()),
     zone: v.string(),
     notes: v.optional(v.string()),
+    externalId: v.optional(v.string()),
+    source: v.optional(v.string()),
+    avgHeartRate: v.optional(v.number()),
+    maxHeartRate: v.optional(v.number()),
+    zone1Minutes: v.optional(v.number()),
+    zone2Minutes: v.optional(v.number()),
+    zone3Minutes: v.optional(v.number()),
+    zone4Minutes: v.optional(v.number()),
+    zone5Minutes: v.optional(v.number()),
   })
     .index("by_timestamp", ["timestamp"])
-    .index("by_zone", ["zone"]),
+    .index("by_zone", ["zone"])
+    .index("by_externalId", ["externalId"]),
+
+  wahooConnections: defineTable({
+    key: v.string(), // "default" (or user key later)
+    wahooUserId: v.optional(v.string()),
+    accessToken: v.string(),
+    refreshToken: v.string(),
+    expiresAt: v.number(),
+    scope: v.optional(v.string()),
+    updatedAt: v.number(),
+  }).index("by_key", ["key"]),
 
   weeklyGoals: defineTable({
     muscleGroup: v.string(),
