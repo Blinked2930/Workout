@@ -8,7 +8,7 @@ export const getExercises = query({
   },
   handler: async (ctx, args) => {
     let exercises = await ctx.db.query("exercises").collect();
-    
+
     // Filter out archived exercises so they don't clutter your main views
     exercises = exercises.filter(e => !e.isArchived);
 
@@ -62,7 +62,7 @@ export const addExercise = mutation({
       .query("exercises")
       .filter(q => q.eq(q.field("name"), args.name))
       .first();
-      
+
     // If it exists but is archived, we un-archive it instead of making a duplicate
     if (existing) {
       if (existing.isArchived) {
@@ -70,7 +70,7 @@ export const addExercise = mutation({
       }
       return existing._id;
     }
-    
+
     return await ctx.db.insert("exercises", { ...args, isArchived: false });
   },
 });
@@ -118,31 +118,65 @@ export const archiveExercise = mutation({
   },
 });
 
+// Backfills indirect triceps/biceps weights on Push/Pull exercises that have 0/unset arm weights
+export const backfillIndirectArmWeights = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const all = await ctx.db.query("exercises").collect();
+    let updatedCount = 0;
+
+    for (const ex of all) {
+      const weights: Record<string, number> = { ...((ex.muscleWeights as Record<string, number>) ?? {}) };
+      const sub = (ex.subcategory ?? '').toLowerCase();
+      let changed = false;
+
+      if (ex.category === 'Push' && sub !== 'triceps') {
+        const defaultTri = sub === 'chest' || sub === 'shoulders' ? 0.5 : 0.25;
+        if ((weights.triceps ?? 0) === 0) {
+          weights.triceps = defaultTri;
+          changed = true;
+        }
+      }
+
+      if (ex.category === 'Pull' && sub !== 'biceps') {
+        const defaultBi = sub === 'back' ? 0.5 : sub === 'upper traps' ? 0.25 : 0;
+        if (defaultBi > 0 && (weights.biceps ?? 0) === 0) {
+          weights.biceps = defaultBi;
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        await ctx.db.patch(ex._id, { muscleWeights: weights });
+        updatedCount++;
+      }
+    }
+
+    return { updatedCount };
+  },
+});
+
 // --- ONE-TIME CLEANUP SCRIPT ---
 // You can delete this entire function after you run it from the Convex Dashboard!
 export const runOneTimeMerge = mutation({
   args: {},
   handler: async (ctx) => {
-    // ⚠️ EDIT THIS ARRAY WITH YOUR EXACT EXERCISE NAMES BEFORE RUNNING ⚠️
     const merges = [
       { oldName: "DB Lunge", newName: "Lunge", equipmentType: "Dumbbell" },
       { oldName: "Barbell Lunge", newName: "Lunge", equipmentType: "Barbell" },
       { oldName: "Bodyweight Lunge", newName: "Lunge", equipmentType: "Bodyweight" },
-      // Add as many pairs as you need here...
     ];
 
     for (const m of merges) {
-      // 1. Find all historical sets for the old name
       const setsToUpdate = await ctx.db
         .query("liftSets")
         .withIndex("by_exercise", (q) => q.eq("exerciseName", m.oldName))
         .collect();
 
-      // 2. Update every set with the new name, equipment, and recalculated math
       for (const set of setsToUpdate) {
         const calcWeight = m.equipmentType === 'Dumbbell' ? set.weight * 2 : set.weight;
         const effectiveWeight = calcWeight + (set.addedWeight ?? 0);
-        
+
         const volume = effectiveWeight * set.reps * set.sets;
         const e1rm = effectiveWeight > 0 ? effectiveWeight * (1 + set.reps / 30) : undefined;
 
@@ -154,12 +188,11 @@ export const runOneTimeMerge = mutation({
         });
       }
 
-      // 3. Find the old master exercise and archive it so it disappears from your app
       const oldEx = await ctx.db
         .query("exercises")
         .filter(q => q.eq(q.field("name"), m.oldName))
         .first();
-        
+
       if (oldEx) {
         await ctx.db.patch(oldEx._id, { isArchived: true });
       }

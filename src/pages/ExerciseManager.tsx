@@ -13,6 +13,7 @@ import ArchiveIcon from '@mui/icons-material/Archive';
 import SearchIcon from '@mui/icons-material/Search';
 import CloseIcon from '@mui/icons-material/Close';
 import DownloadIcon from '@mui/icons-material/Download';
+import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh';
 import { format } from 'date-fns';
 
 // ── Constants ──────────────────────────────────────────────────────────────
@@ -52,6 +53,46 @@ const WEIGHT_LABELS: Record<number, string> = {
 type MuscleWeights = Record<string, number>;
 const emptyWeights = (): MuscleWeights =>
   Object.fromEntries(MUSCLE_GROUPS.map(m => [m.key, 0]));
+
+export function getDefaultMuscleWeights(category: string, subcategory: string): MuscleWeights {
+  const weights = emptyWeights();
+  const sub = subcategory.toLowerCase();
+
+  if (category === 'Push') {
+    if (sub === 'chest') {
+      weights.chest = 1;
+      weights.shoulders = 0.5;
+      weights.triceps = 0.5;
+    } else if (sub === 'shoulders') {
+      weights.shoulders = 1;
+      weights.triceps = 0.5;
+    } else if (sub === 'triceps') {
+      weights.triceps = 1;
+    }
+  } else if (category === 'Pull') {
+    if (sub === 'back') {
+      weights.back = 1;
+      weights.biceps = 0.5;
+    } else if (sub === 'upper traps') {
+      weights.upperTraps = 1;
+      weights.back = 0.5;
+      weights.biceps = 0.25;
+    } else if (sub === 'biceps') {
+      weights.biceps = 1;
+    }
+  } else if (category === 'Legs') {
+    if (sub === 'quads') weights.quads = 1;
+    else if (sub === 'hamstrings') { weights.hamstrings = 1; weights.glutes = 0.5; }
+    else if (sub === 'glutes') { weights.glutes = 1; weights.hamstrings = 0.5; }
+    else if (sub === 'calves') weights.calves = 1;
+  } else if (category === 'Extra') {
+    if (sub === 'forearms') weights.forearms = 1;
+    else if (sub === 'neck') weights.neck = 1;
+    else if (sub === 'core') weights.core = 1;
+  }
+
+  return weights;
+}
 
 // ── Sub-components ─────────────────────────────────────────────────────────
 function MuscleWeightRow({ muscle, value, onChange }: {
@@ -108,6 +149,25 @@ function ExerciseDialog({ exercise, open, onClose, onSave }: {
   const handleCategoryChange = (cat: string) => {
     setCategory(cat);
     setSubcategory('');
+    setWeights(emptyWeights());
+  };
+
+  const handleSubcategoryChange = (sub: string) => {
+    const nextSub = sub === subcategory ? '' : sub;
+    setSubcategory(nextSub);
+    if (nextSub && !exercise) {
+      setWeights(getDefaultMuscleWeights(category, nextSub));
+    }
+  };
+
+  const handleApplyIndirectDefaults = () => {
+    if (!category || !subcategory) return;
+    const defaults = getDefaultMuscleWeights(category, subcategory);
+    setWeights(prev => ({
+      ...prev,
+      triceps: Math.max(prev.triceps ?? 0, defaults.triceps ?? 0),
+      biceps: Math.max(prev.biceps ?? 0, defaults.biceps ?? 0),
+    }));
   };
 
   return (
@@ -155,7 +215,7 @@ function ExerciseDialog({ exercise, open, onClose, onSave }: {
                 <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
                   {(SUBCATEGORIES[category] ?? []).map(sub => (
                     <Chip key={sub} label={sub} size="small"
-                      onClick={() => setSubcategory(sub === subcategory ? '' : sub)}
+                      onClick={() => handleSubcategoryChange(sub)}
                       sx={{
                         cursor: 'pointer', fontWeight: 600,
                         bgcolor: subcategory === sub ? 'rgba(0,224,150,0.15)' : 'rgba(255,255,255,0.05)',
@@ -175,9 +235,22 @@ function ExerciseDialog({ exercise, open, onClose, onSave }: {
           </Box>
 
           <Box>
-            <Typography sx={{ fontSize: '0.72rem', fontWeight: 700, color: 'text.secondary', mb: 0.5, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-              Muscle Group Contributions
-            </Typography>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, mb: 0.5 }}>
+              <Typography sx={{ fontSize: '0.72rem', fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                Muscle Group Contributions
+              </Typography>
+              {category && subcategory && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<AutoFixHighIcon sx={{ fontSize: '0.85rem' }} />}
+                  onClick={handleApplyIndirectDefaults}
+                  sx={{ py: 0.35, px: 1.25, fontSize: '0.7rem', borderRadius: 10 }}
+                >
+                  Fill Arm Defaults
+                </Button>
+              )}
+            </Box>
             <Typography sx={{ fontSize: '0.72rem', color: 'text.secondary', mb: 1.5 }}>
               How much does each muscle group count per set? Full = 1 set, Half = 0.5, etc.
             </Typography>
@@ -224,6 +297,7 @@ export default function ExerciseManager({ compact = false }: { compact?: boolean
   const addExercise = useMutation(api.exercises.addExercise);
   const updateExercise = useMutation(api.exercises.updateExercise);
   const archiveExercise = useMutation(api.exercises.archiveExercise);
+  const backfillArmWeights = useMutation(api.exercises.backfillIndirectArmWeights);
 
   const filtered = useMemo(() => {
     if (!exercises) return [];
@@ -245,6 +319,11 @@ export default function ExerciseManager({ compact = false }: { compact?: boolean
     await updateExercise({ id: editExercise._id, ...data, isBodyweight: editExercise.isBodyweight });
     setEditExercise(null);
     setSuccessMsg('Exercise updated! 🔄');
+  };
+
+  const handleBackfillArms = async () => {
+    const res = await backfillArmWeights({});
+    setSuccessMsg(`Updated ${res.updatedCount} exercises with indirect arm weights 💪`);
   };
 
   const confirmArchive = async () => {
@@ -346,7 +425,23 @@ export default function ExerciseManager({ compact = false }: { compact?: boolean
           </Typography>
         </Box>
 
-        <Box sx={{ display: 'flex', gap: 1, width: compact ? 'auto' : { xs: '100%', sm: 'auto' } }}>
+        <Box sx={{ display: 'flex', gap: 1, width: compact ? 'auto' : { xs: '100%', sm: 'auto' }, flexWrap: 'wrap' }}>
+          <Button
+            variant="outlined"
+            size="small"
+            onClick={handleBackfillArms}
+            sx={{
+              borderColor: 'rgba(0,224,150,0.35)',
+              color: '#00e096',
+              py: compact ? 0.75 : 1.5,
+              px: compact ? 1.25 : 2,
+              fontSize: compact ? '0.74rem' : '0.85rem',
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Sync Indirect Arms
+          </Button>
           <Button
             variant="outlined"
             size="small"
@@ -471,7 +566,7 @@ export default function ExerciseManager({ compact = false }: { compact?: boolean
           {filtered.map((ex, i) => {
             const weightEntries = Object.entries((ex.muscleWeights as any) ?? {})
               .filter(([, v]) => (v as number) > 0)
-              .slice(0, compact ? 2 : 3)
+              .slice(0, compact ? 2 : 4)
               .map(([k, v]) => `${k} ×${v}`)
               .join(' · ');
 

@@ -8,17 +8,29 @@ const SCHEMA_TO_GOAL: Record<string, string> = {
   forearms: 'Forearms', neck: 'Neck', core: 'Core',
 };
 
+function getEffectiveWeightsForSummary(ex: any): Record<string, number> {
+  const weights: Record<string, number> = { ...(ex?.muscleWeights ?? {}) };
+  const sub = (ex?.subcategory ?? '').toLowerCase();
+
+  if (ex?.category === 'Push' && sub !== 'triceps' && (weights.triceps ?? 0) === 0) {
+    weights.triceps = sub === 'chest' || sub === 'shoulders' ? 0.5 : 0.25;
+  }
+  if (ex?.category === 'Pull' && sub !== 'biceps' && (weights.biceps ?? 0) === 0) {
+    weights.biceps = sub === 'back' ? 0.5 : sub === 'upper traps' ? 0.25 : 0;
+  }
+
+  return weights;
+}
+
 // 1. The Engine: Calculates volume from Monday and cross-references with Goals
 export const getWeeklyBreakdown = internalQuery({
   args: {},
   handler: async (ctx) => {
-    // Dynamically find the start of the current week (Monday at 00:00:00)
     const now = new Date();
-    const dayOfWeek = now.getDay() === 0 ? 7 : now.getDay(); // Convert Sunday (0) to 7
+    const dayOfWeek = now.getDay() === 0 ? 7 : now.getDay();
     now.setHours(0, 0, 0, 0);
     const startOfWeekTimestamp = now.getTime() - (dayOfWeek - 1) * 24 * 60 * 60 * 1000;
 
-    // Fetch lifts, exercises, and goals starting from MONDAY
     const lifts = await ctx.db
       .query("liftSets")
       .filter((q) => q.gte(q.field("timestamp"), startOfWeekTimestamp))
@@ -27,13 +39,11 @@ export const getWeeklyBreakdown = internalQuery({
     const exercises = await ctx.db.query("exercises").collect();
     const weeklyGoals = await ctx.db.query("weeklyGoals").collect();
 
-    // Map exercise muscle weights
     const exerciseMuscleMap: Record<string, Record<string, number>> = {};
     for (const ex of exercises) {
-      exerciseMuscleMap[ex.name] = (ex.muscleWeights as Record<string, number>) ?? {};
+      exerciseMuscleMap[ex.name] = getEffectiveWeightsForSummary(ex);
     }
 
-    // Calculate actual sets completed
     const rawMuscleSetMap: Record<string, number> = {};
     let totalSets = 0;
     let totalVolume = 0;
@@ -50,7 +60,6 @@ export const getWeeklyBreakdown = internalQuery({
       }
     }
 
-    // Cross-reference actuals with goals to generate rich statuses
     const detailedBreakdown: Record<string, { sets: number, target: string, status: string }> = {};
 
     for (const [schemaKey, displayKey] of Object.entries(SCHEMA_TO_GOAL)) {
@@ -80,7 +89,7 @@ export const getWeeklyBreakdown = internalQuery({
 
     return {
       totalSets,
-      totalVolume: Math.round(totalVolume), // Fixed the massive decimal!
+      totalVolume: Math.round(totalVolume),
       totalExercises: new Set(lifts.map(l => l.exerciseName)).size,
       muscleBreakdown: detailedBreakdown
     };
@@ -91,7 +100,6 @@ export const getWeeklyBreakdown = internalQuery({
 export const sendWeeklySummary = action({
   args: {},
   handler: async (ctx) => {
-    // Deadbolt for Demo Environment
     const cloudUrl = process.env.CONVEX_CLOUD_URL;
     if (cloudUrl?.includes("giddy-anaconda-476")) {
       console.log("Demo environment detected. Skipping weekly summary webhook.");
@@ -101,7 +109,6 @@ export const sendWeeklySummary = action({
     const stats = await ctx.runQuery(internal.summary.getWeeklyBreakdown, {});
     const bd = stats.muscleBreakdown;
 
-    // Create a guaranteed HTML-formatted text list for your email
     const emailText = Object.entries(bd)
       .filter(([_, data]) => data.sets > 0 || data.target !== "No target")
       .sort((a, b) => b[1].sets - a[1].sets)
@@ -114,9 +121,8 @@ export const sendWeeklySummary = action({
       totalSets: stats.totalSets,
       totalVolume: stats.totalVolume,
       totalExercises: stats.totalExercises,
-      emailFormattedBreakdown: `<ul>${emailText}</ul>`, // Wrapped in a clean HTML list
+      emailFormattedBreakdown: `<ul>${emailText}</ul>`,
 
-      // Flat data points for your Google Sheets columns
       chestSets: bd['Chest']?.sets || 0,
       shouldersSets: bd['Shoulders']?.sets || 0,
       tricepsSets: bd['Triceps']?.sets || 0,
