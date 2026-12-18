@@ -20,7 +20,7 @@ import SearchIcon from "@mui/icons-material/Search";
 import CloseIcon from "@mui/icons-material/Close";
 import AddTaskIcon from "@mui/icons-material/AddTask";
 import { useUnit } from "../context/UnitContext";
-import { LiftingRestClock, useLiftingRestClock, formatClockSeconds } from "../components/LiftingRestClock";
+import { formatClockSeconds } from "../components/LiftingRestClock";
 
 const WEIGHTED_METRICS = [
   { value: "e1rm", label: "Est. 1RM", color: "#00d4ff" },
@@ -76,7 +76,6 @@ function CustomTooltip({ active, payload, label, isBW, unit }: any) {
 export default function Progress() {
   const { unit, toDisplay, toDB, displayWeight } = useUnit();
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const restClock = useLiftingRestClock();
 
   const [selectedExercise, setSelectedExercise] = useState<string | null>(
     () => localStorage.getItem("progress_exercise")
@@ -242,7 +241,7 @@ export default function Progress() {
     }, 10);
   };
 
-  const handleOpenNewLog = (prefillRestSec?: number, prefillMode?: "timer" | "stopwatch") => {
+  const handleOpenNewLog = () => {
     const lastLift = historyForSelected.length > 0 ? historyForSelected[historyForSelected.length - 1] : null;
     setEditingId(null);
     setLogEquipment(activeEquipment || "Barbell");
@@ -254,8 +253,8 @@ export default function Progress() {
     setLogWeight("");
     setLogReps("");
     setLogSets("");
-    setLogRestSec(typeof prefillRestSec === "number" ? String(prefillRestSec) : "");
-    setLogRestMode(prefillMode ?? restClock.mode);
+    setLogRestSec("");
+    setLogRestMode("timer");
     setLogNotes("");
 
     setLogTimestamp(Date.now());
@@ -328,7 +327,6 @@ export default function Progress() {
           notes: logNotes || undefined,
           timestamp: targetTimestamp,
           restSeconds: parsedRest,
-          restTargetSeconds: logRestMode === "timer" ? restClock.targetSeconds : undefined,
           restMode: parsedRest !== undefined ? logRestMode : undefined,
           restInterrupted: parsedRest !== undefined ? parsedRest >= 600 : undefined,
         });
@@ -370,19 +368,6 @@ export default function Progress() {
             Progress<br />
             <Box component="span" sx={{ color: "#00d4ff" }}>Charts 📈</Box>
           </Typography>
-        </Box>
-
-        <Box sx={{ mb: 2.5 }}>
-          <LiftingRestClock
-            clock={restClock}
-            onAttachToNextSet={(payload) => {
-              if (!selectedExercise) {
-                setSuccessMsg(`Captured ${formatClockSeconds(payload.restSeconds)} rest — pick an exercise to log.`);
-                return;
-              }
-              handleOpenNewLog(payload.restSeconds, payload.restMode);
-            }}
-          />
         </Box>
 
         <Box sx={{ mb: 3 }}>
@@ -482,7 +467,7 @@ export default function Progress() {
             <Button
               variant="contained"
               size="small"
-              onClick={() => handleOpenNewLog()}
+              onClick={handleOpenNewLog}
               sx={{
                 fontWeight: 800,
                 bgcolor: "#00d4ff",
@@ -663,7 +648,7 @@ export default function Progress() {
                               : ""}
                           </Typography>
                           {entry.rawSet.notes && (
-                            <Typography sx={{ fontSize: "0.7rem", color: "text.secondary", fontStyle: "italic", mt: 0.5 }}>
+                            <Typography sx={{ fontSize: "0.7rem", color: "text.secondary", fontStyle: 'italic', mt: 0.5 }}>
                               "{entry.rawSet.notes}"
                             </Typography>
                           )}

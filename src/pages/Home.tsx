@@ -4,7 +4,7 @@ import {
   Box, Typography, Button, Paper, Chip, Dialog, DialogTitle,
   DialogContent, DialogActions, TextField, IconButton,
   Snackbar, Alert, InputAdornment, List, ListItemButton,
-  ListItemText, Divider
+  ListItemText, Divider, FormControl, InputLabel, Select, MenuItem
 } from '@mui/material';
 import { useQuery, useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
@@ -19,6 +19,13 @@ import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { useUnit } from '../context/UnitContext';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { useNavigate } from 'react-router-dom';
+import {
+  LiftingRestClock,
+  useLiftingRestClock,
+  formatClockSeconds,
+  type RestClockMode,
+  type RestTelemetryPayload,
+} from '../components/LiftingRestClock';
 
 const CATEGORIES = ['Push', 'Pull', 'Legs', 'Extra'];
 const CATEGORY_EMOJI: Record<string, string> = { Push: '🫸', Pull: '🫷', Legs: '🦵', Extra: '⚡' };
@@ -71,6 +78,7 @@ function StatCard({ label, value, sub, color = '#00d4ff' }: { label: string; val
 export default function Home() {
   const { unit, toDisplay, toDB, displayWeight } = useUnit();
   const navigate = useNavigate();
+  const restClock = useLiftingRestClock();
 
   const [open, setOpen] = useState(false);
   const [filterCat, setFilterCat] = useState('');
@@ -94,6 +102,9 @@ export default function Home() {
   const [reps, setReps] = useState<string | number>('');
   const [sets, setSets] = useState<string | number>('');
   const [rir, setRir] = useState('');
+  const [restSec, setRestSec] = useState('');
+  const [restMode, setRestMode] = useState<RestClockMode>('timer');
+  const [restTargetSec, setRestTargetSec] = useState<number | undefined>(undefined);
   const [notes, setNotes] = useState('');
   const [timestamp, setTimestamp] = useState<number>(Date.now());
   const [successMsg, setSuccessMsg] = useState('');
@@ -149,15 +160,21 @@ export default function Home() {
     })).sort((a, b) => b.firstTimestamp - a.firstTimestamp);
   }, [allLifts]);
 
-  const resetForm = () => {
+  const resetForm = (prefillRest?: RestTelemetryPayload | null) => {
     setFilterCat(''); setExerciseName(''); setExerciseCategory('');
     setExerciseSubcat(''); setExerciseSearch(''); setShowList(false);
     setEquipment('Barbell'); setWeight(''); setReps(''); setSets(''); setRir(''); setNotes('');
     setGhostWeight(''); setGhostReps(''); setGhostSets('');
+    setRestSec(prefillRest ? String(prefillRest.restSeconds) : '');
+    setRestMode(prefillRest?.restMode ?? restClock.mode);
+    setRestTargetSec(prefillRest?.restTargetSeconds);
     setTimestamp(Date.now()); setEditingId(null);
   };
 
-  const handleOpenNew = () => { resetForm(); setOpen(true); };
+  const handleOpenNew = (prefillRest?: RestTelemetryPayload | null) => {
+    resetForm(prefillRest);
+    setOpen(true);
+  };
 
   const handleDuplicateClick = (lifts: any[]) => {
     try {
@@ -192,6 +209,9 @@ export default function Home() {
     setReps(lift.reps.toString());
     setSets(lift.sets.toString());
     setRir(lift.rir?.toString() ?? '');
+    setRestSec(typeof lift.restSeconds === 'number' ? String(lift.restSeconds) : '');
+    setRestMode(lift.restMode === 'stopwatch' ? 'stopwatch' : 'timer');
+    setRestTargetSec(typeof lift.restTargetSeconds === 'number' ? lift.restTargetSeconds : undefined);
     setNotes(lift.notes ?? '');
     setTimestamp(lift.timestamp || Date.now());
     setOpen(true);
@@ -237,17 +257,40 @@ export default function Home() {
     try {
       const dbWeight = toDB(finalWeight || 0);
       const targetTimestamp = isNaN(new Date(timestamp).getTime()) ? Date.now() : new Date(timestamp).getTime();
+      const parsedRest = restSec.trim() !== '' ? Math.max(0, parseInt(restSec, 10)) : undefined;
 
       if (editingId) {
         await updateSetMutation({
-          id: editingId as any, equipmentType: equipment, weight: dbWeight,
-          reps: finalReps, sets: finalSets, rir: rir ? parseInt(rir) : undefined, notes: notes || undefined, timestamp: targetTimestamp,
+          id: editingId as any,
+          equipmentType: equipment,
+          weight: dbWeight,
+          reps: finalReps,
+          sets: finalSets,
+          rir: rir ? parseInt(rir) : undefined,
+          notes: notes || undefined,
+          timestamp: targetTimestamp,
+          restSeconds: parsedRest,
+          restTargetSeconds: parsedRest !== undefined && restMode === 'timer' ? restTargetSec : undefined,
+          restMode: parsedRest !== undefined ? restMode : undefined,
+          restInterrupted: parsedRest !== undefined ? parsedRest >= 600 : undefined,
         });
         setSuccessMsg('Set updated! 🔄');
       } else {
         await logSetMutation({
-          exerciseName, category: exerciseCategory || 'Other', subcategory: exerciseSubcat || undefined, equipmentType: equipment,
-          weight: dbWeight, reps: finalReps, sets: finalSets, rir: rir ? parseInt(rir) : undefined, notes: notes || undefined, timestamp: targetTimestamp,
+          exerciseName,
+          category: exerciseCategory || 'Other',
+          subcategory: exerciseSubcat || undefined,
+          equipmentType: equipment,
+          weight: dbWeight,
+          reps: finalReps,
+          sets: finalSets,
+          rir: rir ? parseInt(rir) : undefined,
+          notes: notes || undefined,
+          timestamp: targetTimestamp,
+          restSeconds: parsedRest,
+          restTargetSeconds: parsedRest !== undefined && restMode === 'timer' ? (restTargetSec ?? restClock.targetSeconds) : undefined,
+          restMode: parsedRest !== undefined ? restMode : undefined,
+          restInterrupted: parsedRest !== undefined ? parsedRest >= 600 : undefined,
         });
         setSuccessMsg('Set logged! 🔥');
       }
@@ -262,9 +305,19 @@ export default function Home() {
         <Typography variant="h4" sx={{ fontWeight: 800, lineHeight: 1.1 }}>Let's get<br /><Box component="span" sx={{ color: '#00d4ff' }}>to work 💪</Box></Typography>
       </Box>
 
-      <Button fullWidth variant="contained" size="large" onClick={handleOpenNew} startIcon={<AddIcon sx={{ fontSize: '1.4rem !important' }} />} sx={{ py: 2.5, fontSize: '1.15rem', fontWeight: 800, borderRadius: 4, mb: 3, background: 'linear-gradient(135deg, #00d4ff 0%, #0077aa 100%)', boxShadow: '0 8px 32px rgba(0,212,255,0.35)' }}>
+      <Button fullWidth variant="contained" size="large" onClick={() => handleOpenNew()} startIcon={<AddIcon sx={{ fontSize: '1.4rem !important' }} />} sx={{ py: 2.5, fontSize: '1.15rem', fontWeight: 800, borderRadius: 4, mb: 2.5, background: 'linear-gradient(135deg, #00d4ff 0%, #0077aa 100%)', boxShadow: '0 8px 32px rgba(0,212,255,0.35)' }}>
         Log a Set
       </Button>
+
+      <Box sx={{ mb: 3 }}>
+        <LiftingRestClock
+          clock={restClock}
+          onAttachToNextSet={(payload) => {
+            handleOpenNew(payload);
+            setSuccessMsg(`Attached ${formatClockSeconds(payload.restSeconds)} rest to your next set.`);
+          }}
+        />
+      </Box>
 
       <Typography sx={{ fontSize: '0.72rem', fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.1em', mb: 1.5 }}>This Week</Typography>
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 1.5, mb: 3 }}>
@@ -315,6 +368,11 @@ export default function Home() {
                             {lift.rir !== undefined && (
                               <Typography sx={{ fontSize: '0.78rem', color: 'text.secondary', fontWeight: 600 }}>
                                 · RIR {lift.rir}
+                              </Typography>
+                            )}
+                            {typeof lift.restSeconds === 'number' && lift.restSeconds > 0 && (
+                              <Typography sx={{ fontSize: '0.78rem', color: '#b06aff', fontWeight: 700 }}>
+                                · Rest {formatClockSeconds(lift.restSeconds)}{lift.restInterrupted ? ' (10m+)' : ''}
                               </Typography>
                             )}
                           </Box>
@@ -396,6 +454,24 @@ export default function Home() {
                   <TextField label="Reps *" type="text" inputMode="numeric" size="small" fullWidth placeholder={ghostReps ? `Last: ${ghostReps}` : ''} value={reps} onChange={e => setReps(e.target.value)} />
                   <TextField label="Sets" type="text" inputMode="numeric" size="small" fullWidth placeholder={ghostSets ? `Last: ${ghostSets}` : ''} value={sets} onChange={e => setSets(e.target.value)} />
                   <TextField label="RIR" type="text" inputMode="numeric" size="small" fullWidth value={rir} onChange={e => setRir(e.target.value)} />
+                </Box>
+                <Box sx={{ display: 'flex', gap: 1.5 }}>
+                  <TextField
+                    label="Rest before set (sec)"
+                    type="number"
+                    size="small"
+                    fullWidth
+                    placeholder="e.g. 120"
+                    value={restSec}
+                    onChange={e => setRestSec(e.target.value)}
+                  />
+                  <FormControl size="small" sx={{ minWidth: 135 }}>
+                    <InputLabel>Rest Mode</InputLabel>
+                    <Select value={restMode} onChange={e => setRestMode(e.target.value as RestClockMode)} label="Rest Mode">
+                      <MenuItem value="timer">Timer</MenuItem>
+                      <MenuItem value="stopwatch">Stopwatch</MenuItem>
+                    </Select>
+                  </FormControl>
                 </Box>
                 <TextField label="Notes (optional)" size="small" fullWidth multiline rows={2} value={notes} onChange={e => setNotes(e.target.value)} />
               </>
