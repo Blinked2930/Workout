@@ -43,11 +43,28 @@ function matchesSearch(ex: any, query: string): boolean {
 
 function StatCard({ label, value, sub, color = '#00d4ff' }: { label: string; value: string | number; sub?: string; color?: string; }) {
   return (
-    <Paper sx={{ p: 2, borderRadius: 3, minWidth: 0, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-      <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', mb: 0.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</Typography>
-      <Typography sx={{ fontSize: '1.5rem', fontWeight: 800, color, lineHeight: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value}</Typography>
+    <Box
+      sx={{
+        p: 1.75,
+        borderRadius: 0.75,
+        minWidth: 0,
+        textAlign: 'center',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        bgcolor: 'rgba(255,255,255,0.02)',
+        border: '1px solid rgba(255,255,255,0.07)',
+      }}
+    >
+      <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', mb: 0.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        {label}
+      </Typography>
+      <Typography sx={{ fontSize: '1.5rem', fontWeight: 800, color, lineHeight: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {value}
+      </Typography>
       {sub && <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', mt: 0.25 }}>{sub}</Typography>}
-    </Paper>
+    </Box>
   );
 }
 
@@ -257,10 +274,10 @@ export default function Home() {
       </Box>
 
       {groupedLifts.length > 0 ? (
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 3 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2.5 }}>
           {groupedLifts.map(day => (
-            <Paper key={day.label} sx={{ borderRadius: 3, overflow: 'hidden', bgcolor: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', alignSelf: 'start' }}>
-              <Box sx={{ p: 2, bgcolor: 'rgba(0,0,0,0.2)', borderBottom: '1px solid rgba(255,255,255,0.05)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Paper key={day.label} sx={{ borderRadius: 1, overflow: 'hidden', bgcolor: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.07)', alignSelf: 'start' }}>
+              <Box sx={{ px: 2, py: 1.25, bgcolor: 'rgba(0,0,0,0.2)', borderBottom: '1px solid rgba(255,255,255,0.07)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Typography sx={{ fontWeight: 800, fontSize: '1rem' }}>{day.label}</Typography>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary', fontWeight: 600 }}>
@@ -277,10 +294,10 @@ export default function Home() {
                   const eqEmoji = EQUIPMENT_TYPES.find(e => e.value === lift.equipmentType)?.emoji || '⚡';
                   return (
                     <React.Fragment key={lift._id}>
-                      {i > 0 && <Divider sx={{ borderColor: 'rgba(255,255,255,0.05)' }} />}
+                      {i > 0 && <Divider sx={{ borderColor: 'rgba(255,255,255,0.06)' }} />}
                       <ListItemButton
                         onClick={() => handleEdit(lift)}
-                        sx={{ px: 2, py: 1.5, display: 'flex', alignItems: 'flex-start', gap: 1.5, '&:hover': { bgcolor: 'rgba(255,255,255,0.03)' } }}
+                        sx={{ px: 2, py: 1.4, display: 'flex', alignItems: 'flex-start', gap: 1.5, '&:hover': { bgcolor: 'rgba(255,255,255,0.03)' } }}
                       >
                         <Typography sx={{ fontSize: '1.2rem', mt: -0.2 }}>{CATEGORY_EMOJI[lift.category] ?? '💪'}</Typography>
                         <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -288,7 +305,7 @@ export default function Home() {
                             {lift.exerciseName}
                             <Box component="span" sx={{ opacity: 0.6, fontSize: '0.85rem', fontWeight: 400 }}>{eqEmoji}</Box>
                           </Typography>
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
                             <Typography sx={{ fontSize: '0.85rem', color: '#00d4ff', fontWeight: 700 }}>
                               {lift.sets} × {lift.reps}
                             </Typography>
@@ -296,7 +313,9 @@ export default function Home() {
                               @ {lift.weight > 0 ? displayWeight(lift.weight) : (lift.equipmentType === 'Bodyweight' ? 'BW' : 'Unlabeled')}
                             </Typography>
                             {lift.rir !== undefined && (
-                              <Chip label={`RIR ${lift.rir}`} size="small" sx={{ height: 18, fontSize: '0.65rem', fontWeight: 700, bgcolor: 'rgba(255,255,255,0.1)', color: 'text.secondary' }} />
+                              <Typography sx={{ fontSize: '0.78rem', color: 'text.secondary', fontWeight: 600 }}>
+                                · RIR {lift.rir}
+                              </Typography>
                             )}
                           </Box>
                           {lift.notes && (
@@ -312,10 +331,10 @@ export default function Home() {
           ))}
         </Box>
       ) : (
-        <Paper sx={{ p: 3, borderRadius: 3, textAlign: 'center', border: '1px dashed rgba(255,255,255,0.1)', bgcolor: 'transparent' }}>
+        <Box sx={{ p: 3, borderRadius: 1, textAlign: 'center', border: '1px dashed rgba(255,255,255,0.1)', bgcolor: 'transparent' }}>
           <Typography sx={{ fontSize: '2rem', mb: 1 }}>🏋️</Typography>
           <Typography sx={{ color: 'text.secondary', fontSize: '0.9rem' }}>Nothing logged yet.<br />Hit that button above!</Typography>
-        </Paper>
+        </Box>
       )}
 
       {/* Log Set Dialog */}
@@ -343,7 +362,7 @@ export default function Home() {
               <Typography sx={{ fontSize: '0.72rem', fontWeight: 700, color: 'text.secondary', mb: 1, textTransform: 'uppercase' }}>Exercise *</Typography>
               <TextField fullWidth size="small" placeholder='Search by name or muscle...' value={exerciseSearch} disabled={!!editingId} onChange={e => { setExerciseSearch(e.target.value); setExerciseName(''); setShowList(true); }} onFocus={() => !editingId && setShowList(true)} InputProps={{ startAdornment: (<InputAdornment position="start"><SearchIcon sx={{ fontSize: '1rem', color: 'text.secondary' }} /></InputAdornment>), endAdornment: exerciseName ? (<InputAdornment position="end"><Typography sx={{ fontSize: '0.75rem', color: '#00e096', fontWeight: 700 }}>✓</Typography></InputAdornment>) : null }} />
               {showList && !exerciseName && !editingId && (
-                <Paper sx={{ mt: 0.5, borderRadius: 2, maxHeight: 220, overflowY: 'auto', border: '1px solid rgba(255,255,255,0.1)' }}>
+                <Paper sx={{ mt: 0.5, borderRadius: 0.75, maxHeight: 220, overflowY: 'auto', border: '1px solid rgba(255,255,255,0.1)' }}>
                   {filteredExercises.length > 0 ? (
                     <List dense disablePadding>
                       {filteredExercises.map((ex, i) => (

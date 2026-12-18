@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import {
   Box, Typography, Paper, Button, Dialog, DialogTitle,
   DialogContent, DialogActions, TextField, Chip, IconButton,
-  Snackbar, Alert, LinearProgress,
+  Snackbar, Alert,
 } from '@mui/material';
 import { useQuery, useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
@@ -74,10 +74,10 @@ function CardioForm({
           }}
           format="MMM d, yyyy '·' h:mm a"
           slotProps={{
-            textField: { 
-              size: 'small', 
-              fullWidth: true, 
-              sx: { 
+            textField: {
+              size: 'small',
+              fullWidth: true,
+              sx: {
                 mt: 1,
                 '& .MuiInputBase-input': { fontWeight: 700, color: '#00e096' },
                 '& .MuiOutlinedInput-root': {
@@ -85,7 +85,7 @@ function CardioForm({
                   '& fieldset': { borderColor: 'rgba(0, 224, 150, 0.15)' },
                   '&:hover fieldset': { borderColor: 'rgba(0, 224, 150, 0.4)' },
                 }
-              } 
+              }
             }
           }}
         />
@@ -218,8 +218,8 @@ export default function Cardio() {
   const [editGoalsOpen, setEditGoalsOpen] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm());
-  const [zone23Goal, setZone23Goal] = useState(150); // Zone 2 + Zone 3 combined
-  const [zone45Goal, setZone45Goal] = useState(45);  // Zone 4 + Zone 5 combined
+  const [zone23Goal, setZone23Goal] = useState(150);
+  const [zone45Goal, setZone45Goal] = useState(45);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -229,7 +229,6 @@ export default function Cardio() {
   const updateCardio = useMutation(api.cardio.updateCardio);
   const deleteCardio = useMutation(api.cardio.deleteCardio);
 
-  // Minutes breakdown across all 5 zones
   const zoneMinutes: Record<string, number> = {
     'Zone 1': 0, 'Zone 2': 0, 'Zone 3': 0, 'Zone 4': 0, 'Zone 5': 0,
   };
@@ -352,19 +351,18 @@ export default function Cardio() {
 
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2, mb: 4 }}>
         {/* Aerobic Base (Z2 + Z3) */}
-        <Paper sx={{ p: 2.5, borderRadius: 3.5, border: '1px solid rgba(0, 224, 150, 0.2)' }}>
+        <Box sx={{ p: 2, borderRadius: 1, bgcolor: 'rgba(255,255,255,0.02)', border: '1px solid rgba(0, 224, 150, 0.2)' }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Typography sx={{ fontSize: '1.2rem' }}>💚💛</Typography>
-              <Typography sx={{ fontWeight: 800, fontSize: '0.95rem' }}>Aerobic Base (Z2 + Z3)</Typography>
+              <Typography sx={{ fontSize: '1.1rem' }}>💚💛</Typography>
+              <Typography sx={{ fontWeight: 800, fontSize: '0.92rem' }}>Aerobic Base (Z2 + Z3)</Typography>
             </Box>
-            <Typography sx={{ fontWeight: 800, fontSize: '1.05rem', color: '#00e096' }}>
+            <Typography sx={{ fontWeight: 800, fontSize: '1rem', color: '#00e096' }}>
               {totalZ23} <Box component="span" sx={{ fontSize: '0.75rem', color: 'text.secondary', fontWeight: 400 }}>/ {zone23Goal} min</Box>
             </Typography>
           </Box>
 
-          {/* Dual Segment Stacked Progress Bar */}
-          <Box sx={{ position: 'relative', height: 10, borderRadius: 5, bgcolor: 'rgba(255,255,255,0.06)', overflow: 'hidden', mb: 1.5 }}>
+          <Box sx={{ position: 'relative', height: 8, borderRadius: 0.5, bgcolor: 'rgba(255,255,255,0.06)', overflow: 'hidden', mb: 1.25 }}>
             <Box
               sx={{
                 position: 'absolute', left: 0, top: 0, bottom: 0,
@@ -382,7 +380,7 @@ export default function Cardio() {
             />
           </Box>
 
-          <Box sx={{ display: 'flex', justify: 'space-between', pt: 0.5 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', pt: 0.25 }}>
             <Typography sx={{ fontSize: '0.75rem', color: '#00e096', fontWeight: 700 }}>
               ● Zone 2: <strong>{z2Mins}m</strong>
             </Typography>
@@ -390,22 +388,21 @@ export default function Cardio() {
               ● Zone 3: <strong>{z3Mins}m</strong>
             </Typography>
           </Box>
-        </Paper>
+        </Box>
 
         {/* High Intensity (Z4 + Z5) */}
-        <Paper sx={{ p: 2.5, borderRadius: 3.5, border: '1px solid rgba(255, 77, 109, 0.2)' }}>
+        <Box sx={{ p: 2, borderRadius: 1, bgcolor: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255, 77, 109, 0.2)' }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Typography sx={{ fontSize: '1.2rem' }}>🧡🔴</Typography>
-              <Typography sx={{ fontWeight: 800, fontSize: '0.95rem' }}>High Intensity (Z4 + Z5)</Typography>
+              <Typography sx={{ fontSize: '1.1rem' }}>🧡🔴</Typography>
+              <Typography sx={{ fontWeight: 800, fontSize: '0.92rem' }}>High Intensity (Z4 + Z5)</Typography>
             </Box>
-            <Typography sx={{ fontWeight: 800, fontSize: '1.05rem', color: '#ff4d6d' }}>
+            <Typography sx={{ fontWeight: 800, fontSize: '1rem', color: '#ff4d6d' }}>
               {totalZ45} <Box component="span" sx={{ fontSize: '0.75rem', color: 'text.secondary', fontWeight: 400 }}>/ {zone45Goal} min</Box>
             </Typography>
           </Box>
 
-          {/* Dual Segment Stacked Progress Bar */}
-          <Box sx={{ position: 'relative', height: 10, borderRadius: 5, bgcolor: 'rgba(255,255,255,0.06)', overflow: 'hidden', mb: 1.5 }}>
+          <Box sx={{ position: 'relative', height: 8, borderRadius: 0.5, bgcolor: 'rgba(255,255,255,0.06)', overflow: 'hidden', mb: 1.25 }}>
             <Box
               sx={{
                 position: 'absolute', left: 0, top: 0, bottom: 0,
@@ -423,7 +420,7 @@ export default function Cardio() {
             />
           </Box>
 
-          <Box sx={{ display: 'flex', justify: 'space-between', pt: 0.5 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', pt: 0.25 }}>
             <Typography sx={{ fontSize: '0.75rem', color: '#ff7b00', fontWeight: 700 }}>
               ● Zone 4: <strong>{z4Mins}m</strong>
             </Typography>
@@ -431,7 +428,7 @@ export default function Cardio() {
               ● Zone 5: <strong>{z5Mins}m</strong>
             </Typography>
           </Box>
-        </Paper>
+        </Box>
       </Box>
 
       {/* INDIVIDUAL ZONES BREAKDOWN */}
@@ -441,11 +438,11 @@ export default function Cardio() {
 
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 1, mb: 4 }}>
         {ZONES.map(({ value, emoji, color }) => (
-          <Paper key={value} sx={{ p: 1.25, borderRadius: 2.5, textAlign: 'center', bgcolor: `${color}0D`, border: `1px solid ${color}33` }}>
-            <Typography sx={{ fontSize: '1.2rem', mb: 0.25 }}>{emoji}</Typography>
+          <Box key={value} sx={{ p: 1.1, borderRadius: 0.75, textAlign: 'center', bgcolor: `${color}0D`, border: `1px solid ${color}33` }}>
+            <Typography sx={{ fontSize: '1.15rem', mb: 0.2 }}>{emoji}</Typography>
             <Typography sx={{ fontWeight: 800, fontSize: '0.95rem', color }}>{zoneMinutes[value] || 0}m</Typography>
             <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', fontWeight: 700 }}>{value}</Typography>
-          </Paper>
+          </Box>
         ))}
       </Box>
 
@@ -455,25 +452,27 @@ export default function Cardio() {
       </Typography>
 
       {sessions?.length === 0 ? (
-        <Paper sx={{ p: 3, borderRadius: 3, textAlign: 'center', bgcolor: 'transparent', border: '1px dashed rgba(255,255,255,0.1)' }}>
+        <Box sx={{ p: 3, borderRadius: 1, textAlign: 'center', bgcolor: 'transparent', border: '1px dashed rgba(255,255,255,0.1)' }}>
           <Typography sx={{ fontSize: '1.5rem', mb: 1 }}>🏃</Typography>
           <Typography sx={{ color: 'text.secondary', fontSize: '0.9rem' }}>No cardio logged yet. Get moving!</Typography>
-        </Paper>
+        </Box>
       ) : (
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 1.5 }}>
-          {sessions?.slice(0, 20).map(session => {
+        <Box sx={{ border: '1px solid rgba(255,255,255,0.07)', borderRadius: 1, overflow: 'hidden', bgcolor: 'rgba(255,255,255,0.02)' }}>
+          {sessions?.slice(0, 20).map((session, i) => {
             const mt = MOVEMENT_TYPES.find(m => m.value === session.movementType);
             const normZone = session.zone === 'Anaerobic' ? 'Zone 5' : session.zone;
             const zoneInfo = ZONES.find(z => z.value === normZone) || ZONES[1];
 
             return (
-              <Paper 
-                key={session._id} 
+              <Box
+                key={session._id}
                 onClick={() => handleEditOpen(session)}
-                sx={{ 
-                  px: 2, py: 1.5, borderRadius: 3, display: 'flex', 
+                sx={{
+                  px: 2, py: 1.4, display: 'flex',
                   justifyContent: 'space-between', alignItems: 'center',
-                  cursor: 'pointer', '&:hover': { bgcolor: 'rgba(255,255,255,0.03)' }
+                  cursor: 'pointer',
+                  borderTop: i > 0 ? '1px solid rgba(255,255,255,0.06)' : 'none',
+                  '&:hover': { bgcolor: 'rgba(255,255,255,0.03)' },
                 }}
               >
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
@@ -496,28 +495,22 @@ export default function Cardio() {
                 </Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <Box sx={{ textAlign: 'right', mr: 0.5 }}>
-                    <Typography sx={{ fontWeight: 800, fontSize: '1rem', color: zoneInfo.color }}>
+                    <Typography sx={{ fontWeight: 800, fontSize: '1rem', color: zoneInfo.color, lineHeight: 1.1 }}>
                       {session.duration}m
                     </Typography>
-                    <Chip
-                      label={normZone}
-                      size="small"
-                      sx={{
-                        fontSize: '0.6rem', height: 18, fontWeight: 700,
-                        bgcolor: `${zoneInfo.color}22`,
-                        color: zoneInfo.color,
-                      }}
-                    />
+                    <Typography sx={{ fontSize: '0.68rem', fontWeight: 700, color: zoneInfo.color }}>
+                      {normZone}
+                    </Typography>
                   </Box>
-                  <IconButton 
-                    size="small" 
-                    onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(session._id); }} 
+                  <IconButton
+                    size="small"
+                    onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(session._id); }}
                     sx={{ opacity: 0.4, '&:hover': { opacity: 1, color: '#ff4d6d' } }}
                   >
                     <DeleteIcon sx={{ fontSize: '0.85rem' }} />
                   </IconButton>
                 </Box>
-              </Paper>
+              </Box>
             );
           })}
         </Box>
@@ -572,10 +565,10 @@ export default function Cardio() {
       </Dialog>
 
       <Snackbar open={!!successMsg} autoHideDuration={2500} onClose={() => setSuccessMsg('')} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-        <Alert severity="success" sx={{ borderRadius: 3, fontWeight: 700 }}>{successMsg}</Alert>
+        <Alert severity="success" sx={{ borderRadius: 1, fontWeight: 700 }}>{successMsg}</Alert>
       </Snackbar>
       <Snackbar open={!!errorMsg} autoHideDuration={3000} onClose={() => setErrorMsg('')} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-        <Alert severity="error" sx={{ borderRadius: 3, fontWeight: 700 }}>{errorMsg}</Alert>
+        <Alert severity="error" sx={{ borderRadius: 1, fontWeight: 700 }}>{errorMsg}</Alert>
       </Snackbar>
     </Box>
   );

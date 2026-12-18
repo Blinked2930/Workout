@@ -46,7 +46,7 @@ export const theme = createTheme({
     h5: { fontWeight: 600 },
     h6: { fontWeight: 600 },
   },
-  shape: { borderRadius: 16 },
+  shape: { borderRadius: 6 },
   components: {
     MuiButton: {
       styleOverrides: {
@@ -97,14 +97,14 @@ export const theme = createTheme({
     },
     MuiChip: {
       styleOverrides: {
-        root: { borderRadius: 10, fontWeight: 600, fontFamily: '"Barlow", sans-serif' },
+        root: { borderRadius: 12, fontWeight: 600, fontFamily: '"Barlow", sans-serif' },
       },
     },
     MuiTextField: {
       styleOverrides: {
         root: {
           '& .MuiOutlinedInput-root': {
-            borderRadius: 12,
+            borderRadius: 6,
             backgroundColor: 'rgba(255,255,255,0.04)',
             '& fieldset': { borderColor: 'rgba(255,255,255,0.1)' },
             '&:hover fieldset': { borderColor: 'rgba(0,212,255,0.4)' },
@@ -116,7 +116,7 @@ export const theme = createTheme({
     MuiDialog: {
       styleOverrides: {
         paper: {
-          borderRadius: 24,
+          borderRadius: 12,
           background: '#1a1b1f',
           border: '1px solid rgba(255,255,255,0.08)',
         },
@@ -160,7 +160,7 @@ function DemoModal() {
       PaperProps={{
         sx: {
           p: { xs: 3, md: 4 },
-          borderRadius: 4,
+          borderRadius: 2,
           textAlign: 'center',
           maxWidth: 400,
           background: 'radial-gradient(ellipse at top, #1a1b1f 0%, #12141a 100%)',
@@ -263,7 +263,7 @@ function AppShell() {
         <DialogContent sx={{ overflowY: 'auto', px: settingsTab === 'exercises' ? 1.5 : 3, py: 1.5 }}>
           {settingsTab === 'general' && (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, bgcolor: 'rgba(255,255,255,0.03)', borderRadius: 3 }}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, bgcolor: 'rgba(255,255,255,0.03)', borderRadius: 1, border: '1px solid rgba(255,255,255,0.06)' }}>
                 <Typography sx={{ fontWeight: 600 }}>Weight Unit</Typography>
                 <Button variant="contained" onClick={toggleUnit} sx={{ bgcolor: '#00d4ff', color: '#000', minWidth: 80 }}>
                   {unit.toUpperCase()}

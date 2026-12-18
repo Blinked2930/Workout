@@ -64,8 +64,9 @@ function MuscleWeightRow({ muscle, value, onChange }: {
         <Typography sx={{ fontSize: '0.82rem', fontWeight: 600 }}>
           {muscle.emoji} {muscle.label}
         </Typography>
-        <Chip label={WEIGHT_LABELS[value] ?? `${value}×`} size="small"
-          sx={{ fontSize: '0.68rem', height: 20, fontWeight: 700, bgcolor: `${color}22`, color }} />
+        <Typography sx={{ fontSize: '0.72rem', fontWeight: 700, color }}>
+          {WEIGHT_LABELS[value] ?? `${value}×`}
+        </Typography>
       </Box>
       <Slider
         value={value} onChange={(_, v) => onChange(v as number)}
@@ -386,7 +387,7 @@ export default function ExerciseManager({ compact = false }: { compact?: boolean
         </Box>
       </Box>
 
-      {/* Search & Category Chips */}
+      {/* Search & Category Filter Buttons */}
       <Box sx={{ display: 'flex', flexDirection: compact ? 'column' : { xs: 'column', md: 'row' }, gap: 1.5, mb: compact ? 2 : 3 }}>
         <TextField
           size="small"
@@ -459,87 +460,73 @@ export default function ExerciseManager({ compact = false }: { compact?: boolean
 
       <Paper
         sx={{
-          borderRadius: 2.5,
+          borderRadius: 1,
           overflow: 'hidden',
           mb: compact ? 1 : 4,
           bgcolor: 'rgba(255,255,255,0.02)',
-          border: '1px solid rgba(255,255,255,0.06)',
+          border: '1px solid rgba(255,255,255,0.07)',
         }}
       >
         <List dense disablePadding>
-          {filtered.map((ex, i) => (
-            <React.Fragment key={ex._id}>
-              {i > 0 && <Divider sx={{ borderColor: 'rgba(255,255,255,0.05)' }} />}
-              <ListItemButton
-                onClick={() => setEditExercise(ex)}
-                sx={{
-                  py: compact ? 1.15 : 2,
-                  px: compact ? 1.5 : 3,
-                  pr: compact ? 4.5 : undefined,
-                  display: 'flex',
-                  flexDirection: compact ? 'column' : { xs: 'column', sm: 'row' },
-                  alignItems: compact ? 'flex-start' : { xs: 'flex-start', sm: 'center' },
-                  justifyContent: 'space-between',
-                  gap: compact ? 0.6 : { xs: 1.5, sm: 2 },
-                  position: 'relative',
-                  '&:hover': { bgcolor: 'rgba(255,255,255,0.04)' },
-                }}
-              >
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography sx={{ fontSize: compact ? '0.92rem' : '1.05rem', fontWeight: 700, lineHeight: 1.25 }}>
-                    {ex.name}
-                  </Typography>
-                  <Box sx={{ display: 'flex', gap: 0.6, mt: 0.5, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <Chip
-                      label={`${CATEGORY_EMOJI[ex.category] ?? ''} ${ex.category}`}
-                      size="small"
-                      sx={{ fontSize: '0.62rem', height: 18, bgcolor: 'rgba(0,212,255,0.1)', color: '#00d4ff', fontWeight: 700 }}
-                    />
-                    {ex.subcategory && (
-                      <Chip
-                        label={ex.subcategory}
-                        size="small"
-                        sx={{ fontSize: '0.62rem', height: 18, bgcolor: 'rgba(255,255,255,0.06)', color: 'text.secondary', fontWeight: 600 }}
-                      />
-                    )}
-                    {compact &&
-                      Object.entries((ex.muscleWeights as any) ?? {})
-                        .filter(([, v]) => (v as number) > 0)
-                        .slice(0, 2)
-                        .map(([k, v]) => (
-                          <Chip
-                            key={k}
-                            label={`${k} ×${v}`}
-                            size="small"
-                            sx={{ fontSize: '0.6rem', height: 18, bgcolor: 'rgba(255,255,255,0.04)', color: 'text.secondary', fontWeight: 600 }}
-                          />
-                        ))}
-                  </Box>
-                </Box>
+          {filtered.map((ex, i) => {
+            const weightEntries = Object.entries((ex.muscleWeights as any) ?? {})
+              .filter(([, v]) => (v as number) > 0)
+              .slice(0, compact ? 2 : 3)
+              .map(([k, v]) => `${k} ×${v}`)
+              .join(' · ');
 
-                {!compact && (
-                  <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', justifyContent: { xs: 'flex-start', sm: 'flex-end' }, minWidth: { sm: '200px' } }}>
-                    {Object.entries((ex.muscleWeights as any) ?? {}).filter(([, v]) => (v as number) > 0).slice(0, 3).map(([k, v]) => (
-                      <Chip key={k} label={`${k} ×${v}`} size="small"
-                        sx={{ fontSize: '0.65rem', height: 20, bgcolor: 'rgba(255,255,255,0.05)', color: 'text.secondary', fontWeight: 600 }} />
-                    ))}
-                  </Box>
-                )}
-
-                <IconButton
-                  size="small"
-                  onClick={e => { e.stopPropagation(); setArchiveConfirmId(ex._id); }}
-                  sx={
-                    compact
-                      ? { position: 'absolute', top: '50%', right: 6, transform: 'translateY(-50%)', opacity: 0.45, '&:hover': { opacity: 1, color: '#ffb800' } }
-                      : { position: { xs: 'absolute', sm: 'relative' }, top: { xs: 12, sm: 'auto' }, right: { xs: 12, sm: 'auto' }, opacity: 0.4, '&:hover': { opacity: 1, color: '#ffb800' } }
-                  }
+            return (
+              <React.Fragment key={ex._id}>
+                {i > 0 && <Divider sx={{ borderColor: 'rgba(255,255,255,0.06)' }} />}
+                <ListItemButton
+                  onClick={() => setEditExercise(ex)}
+                  sx={{
+                    py: compact ? 1.1 : 1.6,
+                    px: compact ? 1.5 : 2.5,
+                    pr: compact ? 4.5 : undefined,
+                    display: 'flex',
+                    flexDirection: compact ? 'column' : { xs: 'column', sm: 'row' },
+                    alignItems: compact ? 'flex-start' : { xs: 'flex-start', sm: 'center' },
+                    justifyContent: 'space-between',
+                    gap: compact ? 0.35 : { xs: 0.75, sm: 2 },
+                    position: 'relative',
+                    '&:hover': { bgcolor: 'rgba(255,255,255,0.04)' },
+                  }}
                 >
-                  <ArchiveIcon sx={{ fontSize: compact ? '0.95rem' : '1.1rem' }} />
-                </IconButton>
-              </ListItemButton>
-            </React.Fragment>
-          ))}
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography sx={{ fontSize: compact ? '0.92rem' : '1rem', fontWeight: 700, lineHeight: 1.25 }}>
+                      {ex.name}
+                    </Typography>
+                    <Typography sx={{ fontSize: compact ? '0.72rem' : '0.78rem', color: 'text.secondary', mt: 0.25 }}>
+                      <Box component="span" sx={{ color: '#00d4ff', fontWeight: 700 }}>
+                        {ex.category}
+                      </Box>
+                      {ex.subcategory ? ` · ${ex.subcategory}` : ''}
+                      {compact && weightEntries ? ` · ${weightEntries}` : ''}
+                    </Typography>
+                  </Box>
+
+                  {!compact && weightEntries && (
+                    <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary', fontWeight: 600, textAlign: { xs: 'left', sm: 'right' } }}>
+                      {weightEntries}
+                    </Typography>
+                  )}
+
+                  <IconButton
+                    size="small"
+                    onClick={e => { e.stopPropagation(); setArchiveConfirmId(ex._id); }}
+                    sx={
+                      compact
+                        ? { position: 'absolute', top: '50%', right: 6, transform: 'translateY(-50%)', opacity: 0.45, '&:hover': { opacity: 1, color: '#ffb800' } }
+                        : { position: { xs: 'absolute', sm: 'relative' }, top: { xs: 12, sm: 'auto' }, right: { xs: 12, sm: 'auto' }, opacity: 0.4, '&:hover': { opacity: 1, color: '#ffb800' } }
+                    }
+                  >
+                    <ArchiveIcon sx={{ fontSize: compact ? '0.95rem' : '1.1rem' }} />
+                  </IconButton>
+                </ListItemButton>
+              </React.Fragment>
+            );
+          })}
         </List>
       </Paper>
 
@@ -547,7 +534,7 @@ export default function ExerciseManager({ compact = false }: { compact?: boolean
       <ExerciseDialog open={!!editExercise} exercise={editExercise} onClose={() => setEditExercise(null)} onSave={handleEdit} />
 
       <Dialog open={!!archiveConfirmId} onClose={() => setArchiveConfirmId(null)}
-        PaperProps={{ sx: { borderRadius: 4, p: 1, maxWidth: 320, textAlign: 'center', border: '1px solid rgba(255, 184, 0, 0.3)', background: 'linear-gradient(180deg, #1a1b1f 0%, #12141a 100%)' } }}>
+        PaperProps={{ sx: { borderRadius: 2, p: 1, maxWidth: 320, textAlign: 'center', border: '1px solid rgba(255, 184, 0, 0.3)', background: 'linear-gradient(180deg, #1a1b1f 0%, #12141a 100%)' } }}>
         <DialogTitle sx={{ fontWeight: 800, color: '#ffb800', pb: 1 }}>Archive Exercise?</DialogTitle>
         <DialogContent>
           <Typography sx={{ color: 'text.secondary', fontSize: '0.9rem' }}>
@@ -564,7 +551,7 @@ export default function ExerciseManager({ compact = false }: { compact?: boolean
       </Dialog>
 
       <Dialog open={exportHubOpen} onClose={() => setExportHubOpen(false)}
-        PaperProps={{ sx: { borderRadius: 4, p: 1, maxWidth: 320, textAlign: 'center', border: '1px solid rgba(0, 212, 255, 0.3)', background: 'linear-gradient(180deg, #1a1b1f 0%, #12141a 100%)' } }}>
+        PaperProps={{ sx: { borderRadius: 2, p: 1, maxWidth: 320, textAlign: 'center', border: '1px solid rgba(0, 212, 255, 0.3)', background: 'linear-gradient(180deg, #1a1b1f 0%, #12141a 100%)' } }}>
         <DialogTitle sx={{ fontWeight: 800, color: '#00d4ff', pb: 1, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 1 }}>
           <DownloadIcon /> Export Data
         </DialogTitle>
@@ -591,7 +578,7 @@ export default function ExerciseManager({ compact = false }: { compact?: boolean
 
       <Snackbar open={!!successMsg} autoHideDuration={2500} onClose={() => setSuccessMsg('')}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} sx={{ bottom: '80px !important' }}>
-        <Alert severity="success" sx={{ borderRadius: 3, fontWeight: 700 }}>{successMsg}</Alert>
+        <Alert severity="success" sx={{ borderRadius: 1, fontWeight: 700 }}>{successMsg}</Alert>
       </Snackbar>
     </Box>
   );
