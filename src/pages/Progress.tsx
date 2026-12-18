@@ -51,6 +51,12 @@ const EQUIPMENT_EMOJIS: Record<string, string> = EQUIPMENT_TYPES.reduce((acc, cu
   return acc;
 }, {} as Record<string, string>);
 
+function parseRestSeconds(raw: any): number | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const num = typeof raw === "number" ? raw : Number(raw);
+  return Number.isFinite(num) && num > 0 ? Math.round(num) : null;
+}
+
 function CustomTooltip({ active, payload, label, isBW, unit }: any) {
   if (!active || !payload?.length) return null;
   const name = payload[0]?.name;
@@ -198,7 +204,7 @@ export default function Progress() {
     return sessions.map((l: any) => {
       const computedE1rm = l.e1rm ? l.e1rm : l.reps <= 1 ? l.weight : l.weight * (1 + l.reps / 30);
       const computedVolume = l.volume ? l.volume : l.weight * l.reps * l.sets;
-      const hasRest = typeof l.restSeconds === "number" && l.restSeconds > 0;
+      const normalizedRest = parseRestSeconds(l.restSeconds ?? l.restSec);
 
       return {
         date: format(new Date(l.timestamp), "MMM d"),
@@ -209,7 +215,7 @@ export default function Progress() {
         reps: l.reps,
         sets: l.sets,
         totalReps: l.reps * l.sets,
-        restSec: hasRest ? l.restSeconds : null,
+        restSec: normalizedRest,
         rawSet: l,
       };
     });
@@ -227,10 +233,12 @@ export default function Progress() {
   const e8RM = currentE1RM * (29 / 36);
 
   const restSamples = chartData.filter(
-    (d): d is typeof d & { restSec: number } => typeof d.restSec === "number" && d.restSec > 0 && !d.rawSet?.restInterrupted
+    (d): d is typeof d & { restSec: number } => typeof d.restSec === "number" && d.restSec > 0
   );
-  const avgRestSec = restSamples.length
-    ? Math.round(restSamples.reduce((acc, d) => acc + d.restSec, 0) / restSamples.length)
+  const nonInterruptedRests = restSamples.filter((d) => !d.rawSet?.restInterrupted);
+  const avgSource = nonInterruptedRests.length > 0 ? nonInterruptedRests : restSamples;
+  const avgRestSec = avgSource.length
+    ? Math.round(avgSource.reduce((acc, d) => acc + d.restSec, 0) / avgSource.length)
     : null;
 
   const strengthLifts = chartData.filter((d) => d.weight > 0 && d.reps >= 4 && d.reps <= 8).reverse();
@@ -288,7 +296,8 @@ export default function Progress() {
     setLogWeight(entry.weight > 0 ? toDisplay(entry.weight).toString() : "");
     setLogReps(entry.reps.toString());
     setLogSets(entry.sets.toString());
-    setLogRestSec(typeof entry.restSeconds === "number" ? String(entry.restSeconds) : "");
+    const parsedEntryRest = parseRestSeconds(entry.restSeconds ?? entry.restSec);
+    setLogRestSec(parsedEntryRest !== null ? String(parsedEntryRest) : "");
     setLogRestMode(entry.restMode === "stopwatch" ? "stopwatch" : "timer");
     setLogNotes(entry.notes || "");
     setLogTimestamp(entry.timestamp);
@@ -319,7 +328,8 @@ export default function Progress() {
           ? parseInt(String(logSets), 10)
           : parseInt(String(ghostSets).replace(/[^\d.-]/g, ""), 10);
 
-      const parsedRest = logRestSec.trim() !== "" ? Math.max(0, parseInt(logRestSec, 10)) : undefined;
+      const parsedRest = parseRestSeconds(logRestSec);
+      const restSecondsArg = parsedRest !== null ? parsedRest : undefined;
       const dbWeight = toDB(finalWeight || 0);
       const targetTimestamp = isNaN(new Date(logTimestamp).getTime()) ? Date.now() : new Date(logTimestamp).getTime();
 
@@ -332,9 +342,9 @@ export default function Progress() {
           sets: finalSets || 1,
           notes: logNotes || undefined,
           timestamp: targetTimestamp,
-          restSeconds: parsedRest,
-          restMode: parsedRest !== undefined ? logRestMode : undefined,
-          restInterrupted: parsedRest !== undefined ? parsedRest >= 600 : undefined,
+          restSeconds: restSecondsArg,
+          restMode: restSecondsArg !== undefined ? logRestMode : undefined,
+          restInterrupted: restSecondsArg !== undefined ? restSecondsArg >= 600 : undefined,
         });
         setSuccessMsg("Set updated! 🔄");
       } else {
@@ -347,9 +357,9 @@ export default function Progress() {
           sets: finalSets || 1,
           notes: logNotes || undefined,
           timestamp: targetTimestamp,
-          restSeconds: parsedRest,
-          restMode: parsedRest !== undefined ? logRestMode : undefined,
-          restInterrupted: parsedRest !== undefined ? parsedRest >= 600 : undefined,
+          restSeconds: restSecondsArg,
+          restMode: restSecondsArg !== undefined ? logRestMode : undefined,
+          restInterrupted: restSecondsArg !== undefined ? restSecondsArg >= 600 : undefined,
         });
         setSuccessMsg("Set logged successfully! 💪");
       }
@@ -655,50 +665,53 @@ export default function Progress() {
                     Session History (Tap to Edit)
                   </Typography>
                   <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-                    {[...chartData].reverse().map((entry, i) => (
-                      <Paper
-                        key={i}
-                        onClick={() => handleEditOpen(entry.rawSet)}
-                        sx={{ px: 2, py: 1.5, borderRadius: 3, display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer", "&:hover": { bgcolor: "rgba(255,255,255,0.03)" } }}
-                      >
-                        <Box sx={{ flex: 1, pr: 2 }}>
-                          <Typography sx={{ fontWeight: 700, fontSize: "0.9rem" }}>
-                            {entry.rawSet.weight > 0
-                              ? displayWeight(entry.rawSet.weight)
-                              : entry.rawSet.equipmentType === "Bodyweight"
-                                ? "Bodyweight"
-                                : "Unlabeled"}
-                            <Box component="span" sx={{ color: "text.secondary", fontWeight: 400 }}>
-                              {" "}× {entry.reps} reps × {entry.sets} sets
-                            </Box>
-                          </Typography>
-                          <Typography sx={{ fontSize: "0.75rem", color: "text.secondary" }}>
-                            {entry.date}
-                            {typeof entry.rawSet.restSeconds === "number" && entry.rawSet.restSeconds > 0
-                              ? ` · Rest ${formatClockSeconds(entry.rawSet.restSeconds)}${entry.rawSet.restInterrupted ? " (10m+)" : ""}`
-                              : ""}
-                          </Typography>
-                          {entry.rawSet.notes && (
-                            <Typography sx={{ fontSize: "0.7rem", color: "text.secondary", fontStyle: 'italic', mt: 0.5 }}>
-                              "{entry.rawSet.notes}"
+                    {[...chartData].reverse().map((entry, i) => {
+                      const entryRest = parseRestSeconds(entry.rawSet.restSeconds ?? entry.rawSet.restSec);
+                      return (
+                        <Paper
+                          key={i}
+                          onClick={() => handleEditOpen(entry.rawSet)}
+                          sx={{ px: 2, py: 1.5, borderRadius: 3, display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer", "&:hover": { bgcolor: "rgba(255,255,255,0.03)" } }}
+                        >
+                          <Box sx={{ flex: 1, pr: 2 }}>
+                            <Typography sx={{ fontWeight: 700, fontSize: "0.9rem" }}>
+                              {entry.rawSet.weight > 0
+                                ? displayWeight(entry.rawSet.weight)
+                                : entry.rawSet.equipmentType === "Bodyweight"
+                                  ? "Bodyweight"
+                                  : "Unlabeled"}
+                              <Box component="span" sx={{ color: "text.secondary", fontWeight: 400 }}>
+                                {" "}× {entry.reps} reps × {entry.sets} sets
+                              </Box>
                             </Typography>
-                          )}
-                        </Box>
-                        <Box sx={{ textAlign: "right", flexShrink: 0 }}>
-                          {isBW ? (
-                            <>
-                              <Typography sx={{ fontWeight: 800, fontSize: "0.9rem", color: "#00d4ff" }}>{entry.totalReps}</Typography>
-                              <Typography sx={{ fontSize: "0.65rem", color: "text.secondary" }}>Total Reps</Typography>
-                            </>
-                          ) : (
-                            <>
-                              <Typography sx={{ fontWeight: 800, fontSize: "0.9rem", color: "#00d4ff" }}>{entry.e1rm > 0 ? entry.e1rm.toFixed(0) : "—"}</Typography>
-                              <Typography sx={{ fontSize: "0.65rem", color: "text.secondary" }}>e1RM</Typography>
-                            </>
-                          )}
-                        </Box>
-                      </Paper>
-                    ))}
+                            <Typography sx={{ fontSize: "0.75rem", color: "text.secondary" }}>
+                              {entry.date}
+                              {entryRest !== null
+                                ? ` · Rest ${formatClockSeconds(entryRest)}${entry.rawSet.restInterrupted ? " (10m+)" : ""}`
+                                : ""}
+                            </Typography>
+                            {entry.rawSet.notes && (
+                              <Typography sx={{ fontSize: "0.7rem", color: "text.secondary", fontStyle: "italic", mt: 0.5 }}>
+                                "{entry.rawSet.notes}"
+                              </Typography>
+                            )}
+                          </Box>
+                          <Box sx={{ textAlign: "right", flexShrink: 0 }}>
+                            {isBW ? (
+                              <>
+                                <Typography sx={{ fontWeight: 800, fontSize: "0.9rem", color: "#00d4ff" }}>{entry.totalReps}</Typography>
+                                <Typography sx={{ fontSize: "0.65rem", color: "text.secondary" }}>Total Reps</Typography>
+                              </>
+                            ) : (
+                              <>
+                                <Typography sx={{ fontWeight: 800, fontSize: "0.9rem", color: "#00d4ff" }}>{entry.e1rm > 0 ? entry.e1rm.toFixed(0) : "—"}</Typography>
+                                <Typography sx={{ fontSize: "0.65rem", color: "text.secondary" }}>e1RM</Typography>
+                              </>
+                            )}
+                          </Box>
+                        </Paper>
+                      );
+                    })}
                   </Box>
                 </>
               )}
