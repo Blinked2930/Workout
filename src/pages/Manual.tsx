@@ -1,5 +1,5 @@
 // src/pages/Manual.tsx
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Box, Typography, Paper, Button, TextField,
   Dialog, DialogTitle, DialogContent, DialogActions, IconButton,
@@ -14,6 +14,7 @@ import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import SearchIcon from '@mui/icons-material/Search';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
+import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank';
 import CheckBoxIcon from '@mui/icons-material/CheckBox';
 import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
@@ -110,6 +111,13 @@ export default function Manual() {
       return saved ? JSON.parse(saved) : null;
     } catch { return null; }
   });
+
+  // Mobile-friendly pointer drag-and-drop state for Active Session rows
+  const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const dragIndexRef = useRef<number | null>(null);
+  const dragOverRef = useRef<number | null>(null);
 
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const [activeSubcategory, setActiveSubcategory] = useState<string>('All');
@@ -340,6 +348,68 @@ export default function Manual() {
       list[index + 1] = temp;
     }
     setWorkoutData({ ...workoutData, mainBlock: list });
+  };
+
+  const finishPointerDrag = () => {
+    const fromIdx = dragIndexRef.current;
+    const toIdx = dragOverRef.current;
+
+    dragIndexRef.current = null;
+    dragOverRef.current = null;
+    setDraggingIndex(null);
+    setDragOverIndex(null);
+
+    if (
+      fromIdx === null ||
+      toIdx === null ||
+      fromIdx === toIdx ||
+      !workoutData
+    ) {
+      return;
+    }
+
+    const next = [...workoutData.mainBlock];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    setWorkoutData({ ...workoutData, mainBlock: next });
+  };
+
+  const handleDragHandlePointerDown = (e: React.PointerEvent, index: number) => {
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragIndexRef.current = index;
+    dragOverRef.current = index;
+    setDraggingIndex(index);
+    setDragOverIndex(index);
+  };
+
+  const handleDragHandlePointerMove = (e: React.PointerEvent) => {
+    if (dragIndexRef.current === null) return;
+    const y = e.clientY;
+    let targetIdx = dragOverRef.current ?? dragIndexRef.current;
+
+    for (let i = 0; i < rowRefs.current.length; i++) {
+      const el = rowRefs.current[i];
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      if (y >= rect.top && y <= rect.bottom) {
+        targetIdx = i;
+        break;
+      }
+    }
+
+    if (targetIdx !== dragOverRef.current) {
+      dragOverRef.current = targetIdx;
+      setDragOverIndex(targetIdx);
+    }
+  };
+
+  const handleDragHandlePointerUp = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    finishPointerDrag();
   };
 
   const clearSession = () => {
@@ -880,6 +950,8 @@ export default function Manual() {
                 const eq = ex.equipment || getLastEquipmentForExercise(ex.name);
                 const compactEq = formatCompactEquipment(eq);
                 const isDone = !!completedExercises[ex.name];
+                const isDragging = draggingIndex === idx;
+                const isDragTarget = draggingIndex !== null && dragOverIndex === idx && draggingIndex !== idx;
 
                 const eqLifts = allLiftsDB.filter(
                   l =>
@@ -903,20 +975,52 @@ export default function Manual() {
                 return (
                   <Box
                     key={ex.name + idx}
+                    ref={(el: HTMLDivElement | null) => {
+                      rowRefs.current[idx] = el;
+                    }}
                     onClick={() => toggleCellExpand(ex.name)}
                     sx={{
-                      px: 1.75,
+                      px: 1.5,
                       py: 1.5,
                       cursor: 'pointer',
                       borderBottom: '1px solid rgba(255,255,255,0.07)',
-                      bgcolor: isDone ? 'rgba(0, 224, 150, 0.04)' : 'transparent',
+                      borderTop: isDragTarget ? '2px solid #00d4ff' : undefined,
+                      bgcolor: isDragging
+                        ? 'rgba(0, 212, 255, 0.12)'
+                        : isDone
+                          ? 'rgba(0, 224, 150, 0.04)'
+                          : 'transparent',
                       opacity: isDone ? 0.72 : 1,
-                      transition: 'background-color 0.15s ease',
+                      transform: isDragging ? 'scale(1.01)' : 'none',
+                      transition: 'background-color 0.15s ease, transform 0.12s ease',
                       '&:hover': { bgcolor: 'rgba(255,255,255,0.025)' },
                     }}
                   >
                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0, flex: 1 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, flex: 1 }}>
+                        <Box
+                          onClick={(e) => e.stopPropagation()}
+                          onPointerDown={(e) => handleDragHandlePointerDown(e, idx)}
+                          onPointerMove={handleDragHandlePointerMove}
+                          onPointerUp={handleDragHandlePointerUp}
+                          onPointerCancel={handleDragHandlePointerUp}
+                          aria-label={`Reorder ${ex.name}`}
+                          sx={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            p: 0.5,
+                            borderRadius: 1,
+                            color: isDragging ? '#00d4ff' : 'rgba(255,255,255,0.35)',
+                            touchAction: 'none',
+                            cursor: 'grab',
+                            flexShrink: 0,
+                            '&:active': { cursor: 'grabbing', color: '#00d4ff' },
+                          }}
+                        >
+                          <DragIndicatorIcon fontSize="small" />
+                        </Box>
+
                         <IconButton
                           onClick={(e) => handleToggleCheck(e, ex.name, eq, isDone)}
                           sx={{ color: isDone ? '#00e096' : 'rgba(255,255,255,0.4)', p: 0.5, flexShrink: 0 }}
