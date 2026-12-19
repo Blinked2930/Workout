@@ -394,7 +394,9 @@ export default function Manual() {
     setLogSets('');
     setLogRestSec(prefillRest ? String(prefillRest.restSeconds) : '');
     setLogRestMode(prefillRest?.restMode ?? restClock.mode);
-    setLogRestTargetSec(prefillRest?.restTargetSeconds ?? (restClock.mode === 'timer' ? restClock.targetSeconds : undefined));
+    setLogRestTargetSec(
+      prefillRest?.restTargetSeconds ?? (restClock.mode !== 'stopwatch' ? restClock.effectiveTargetSec : undefined)
+    );
     setLogNotes('');
 
     setLogModalOpen(true);
@@ -451,6 +453,13 @@ export default function Manual() {
         }
       }
 
+      const backendRestMode: 'timer' | 'stopwatch' | undefined =
+        parsedRest !== undefined
+          ? resolvedRestMode === 'stopwatch'
+            ? 'stopwatch'
+            : 'timer'
+          : undefined;
+
       await logSet({
         exerciseName: activeLoggingExercise,
         category: logCategory,
@@ -461,8 +470,11 @@ export default function Manual() {
         notes: logNotes || undefined,
         timestamp: logTimestamp,
         restSeconds: parsedRest,
-        restTargetSeconds: parsedRest !== undefined && resolvedRestMode === 'timer' ? (resolvedRestTarget ?? restClock.targetSeconds) : undefined,
-        restMode: parsedRest !== undefined ? resolvedRestMode : undefined,
+        restTargetSeconds:
+          parsedRest !== undefined && backendRestMode === 'timer'
+            ? (resolvedRestTarget ?? restClock.effectiveTargetSec)
+            : undefined,
+        restMode: backendRestMode,
         restInterrupted: parsedRest !== undefined ? parsedRest >= 600 : undefined,
       });
 
@@ -1251,7 +1263,11 @@ export default function Manual() {
               />
               <FormControl size="small" sx={{ minWidth: 130 }}>
                 <InputLabel>Rest Mode</InputLabel>
-                <Select value={logRestMode} onChange={e => setLogRestMode(e.target.value as RestClockMode)} label="Rest Mode">
+                <Select
+                  value={logRestMode === 'stopwatch' ? 'stopwatch' : 'timer'}
+                  onChange={e => setLogRestMode(e.target.value as RestClockMode)}
+                  label="Rest Mode"
+                >
                   <MenuItem value="timer">Timer</MenuItem>
                   <MenuItem value="stopwatch">Stopwatch</MenuItem>
                 </Select>
