@@ -12,8 +12,6 @@ import ConstructionIcon from '@mui/icons-material/Construction';
 import DeleteIcon from '@mui/icons-material/Delete';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import SearchIcon from '@mui/icons-material/Search';
-import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
-import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank';
 import CheckBoxIcon from '@mui/icons-material/CheckBox';
@@ -333,21 +331,6 @@ export default function Manual() {
     const updated = [...workoutData.mainBlock];
     updated[index] = { ...updated[index], equipment: eq };
     setWorkoutData({ ...workoutData, mainBlock: updated });
-  };
-
-  const moveExercise = (index: number, direction: 'up' | 'down') => {
-    if (!workoutData) return;
-    const list = [...workoutData.mainBlock];
-    if (direction === 'up' && index > 0) {
-      const temp = list[index];
-      list[index] = list[index - 1];
-      list[index - 1] = temp;
-    } else if (direction === 'down' && index < list.length - 1) {
-      const temp = list[index];
-      list[index] = list[index + 1];
-      list[index + 1] = temp;
-    }
-    setWorkoutData({ ...workoutData, mainBlock: list });
   };
 
   const finishPointerDrag = () => {
@@ -1071,22 +1054,6 @@ export default function Manual() {
                         onClick={(e) => e.stopPropagation()}
                         sx={{ display: 'flex', alignItems: 'center', gap: 0.15, ml: 'auto', flexShrink: 0 }}
                       >
-                        <IconButton
-                          size="small"
-                          onClick={() => moveExercise(idx, 'up')}
-                          disabled={idx === 0}
-                          sx={{ width: 32, height: 32, color: 'rgba(255,255,255,0.58)' }}
-                        >
-                          <KeyboardArrowUpIcon fontSize="small" />
-                        </IconButton>
-                        <IconButton
-                          size="small"
-                          onClick={() => moveExercise(idx, 'down')}
-                          disabled={idx === workoutData.mainBlock.length - 1}
-                          sx={{ width: 32, height: 32, color: 'rgba(255,255,255,0.58)' }}
-                        >
-                          <KeyboardArrowDownIcon fontSize="small" />
-                        </IconButton>
                         <IconButton
                           size="small"
                           onClick={() => setSwapTargetIndex(idx)}
