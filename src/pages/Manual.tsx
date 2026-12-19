@@ -52,8 +52,24 @@ const EQUIPMENT_TYPES = [
 ];
 
 const formatCompactEquipment = (eq: string): string => {
-  if (eq === 'Machine/Cable') return 'Mach';
-  return eq;
+  switch (eq) {
+    case 'Barbell':
+      return 'BB';
+    case 'Dumbbell':
+      return 'DB';
+    case 'Smith':
+      return 'Smith';
+    case 'Machine/Cable':
+    case 'Machine':
+    case 'Cable':
+      return 'Mach';
+    case 'Bodyweight':
+      return 'BW';
+    case 'Other':
+      return 'Other';
+    default:
+      return eq;
+  }
 };
 
 const inferEquipmentFromName = (name: string): string => {
