@@ -1,6 +1,7 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { api, internal } from "./_generated/api";
+import { zoneLabelFromHr } from "./lib/heartRateZones";
 
 const http = httpRouter();
 
@@ -27,7 +28,7 @@ http.route({
         duration,
         distance: body.distance !== undefined ? parseFloat(body.distance) : undefined,
         rpe: body.rpe !== undefined ? parseFloat(body.rpe) : undefined,
-        zone: body.zone || "Zone 2",
+        zone: body.zone || zoneLabelFromHr(parseFloat(body.avgHeartRate)),
         notes: body.notes || undefined,
         timestamp: body.timestamp ? new Date(body.timestamp).getTime() : Date.now(),
         avgHeartRate: body.avgHeartRate ? parseFloat(body.avgHeartRate) : undefined,
@@ -50,47 +51,18 @@ http.route({
   handler: httpAction(async (ctx, request) => {
     try {
       const body = await request.json();
-      const workout = body?.workout || body;
-      const summary = workout?.workout_summary || workout;
+      const expectedToken = process.env.WAHOO_WEBHOOK_TOKEN;
+      if (expectedToken && body?.webhook_token !== expectedToken) {
+        return new Response(JSON.stringify({ error: "Invalid webhook token" }), { status: 401 });
+      }
 
-      const movementType = workout?.name || workout?.workout_type_name || "Bike";
-      const seconds = Number(
-        summary?.duration_active_accum ??
-          workout?.duration_total_seconds ??
-          0
-      );
-      const duration = Math.round(seconds / 60);
-
-      if (!duration) {
+      // workout_summary.id is the summary's own id; the workout id is nested below it.
+      const workoutId = String(body?.workout_summary?.workout?.id ?? "");
+      if (!/^\d+$/.test(workoutId)) {
         return new Response(JSON.stringify({ status: "ignored" }), { status: 200 });
       }
 
-      const avgHr = Number(summary?.heart_rate_avg ?? workout?.heart_rate_avg ?? 0) || undefined;
-      let zone = "Zone 2";
-      if (avgHr && avgHr > 170) zone = "Zone 5";
-      else if (avgHr && avgHr > 150) zone = "Zone 4";
-      else if (avgHr && avgHr > 135) zone = "Zone 3";
-      else if (avgHr && avgHr < 115) zone = "Zone 1";
-
-      const rawId = workout?.id ?? summary?.id ?? Date.now();
-      const distanceMeters = summary?.distance_accum ?? workout?.distance_meters;
-
-      await ctx.runMutation(internal.wahoo.upsertCardioFromWahooInternal, {
-        externalId: `wahoo_${rawId}`,
-        movementType,
-        duration,
-        distance: distanceMeters
-          ? Number((Number(distanceMeters) * 0.000621371).toFixed(2))
-          : undefined,
-        zone,
-        avgHeartRate: avgHr,
-        maxHeartRate: Number(summary?.heart_rate_max ?? workout?.heart_rate_max ?? 0) || undefined,
-        timestamp: workout?.starts
-          ? new Date(workout.starts).getTime()
-          : workout?.starts_at
-            ? new Date(workout.starts_at).getTime()
-            : Date.now(),
-      });
+      await ctx.scheduler.runAfter(0, internal.wahoo.importWorkoutInternal, { workoutId });
 
       return new Response(JSON.stringify({ success: true }), { status: 200 });
     } catch (err: any) {

@@ -6,23 +6,8 @@ import {
 } from '@mui/material';
 import { useQuery, useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
+import { countSetsPerMuscle } from '../../convex/lib/muscleWeights';
 import CloseIcon from '@mui/icons-material/Close';
-
-const SCHEMA_TO_GOAL: Record<string, string> = {
-  chest:      'chest',
-  shoulders:  'shoulders',
-  triceps:    'triceps',
-  back:       'back',
-  upperTraps: 'upperTraps',
-  biceps:     'biceps',
-  glutes:     'glutes',
-  quads:      'quads',
-  hamstrings: 'hamstrings',
-  calves:     'calves',
-  forearms:   'forearms',
-  neck:       'neck',
-  core:       'core',
-};
 
 const MUSCLE_EMOJI: Record<string, string> = {
   chest: '🫁', shoulders: '🏔️', triceps: '💪',
@@ -55,26 +40,6 @@ const MUSCLE_CATEGORY: Record<string, 'Push' | 'Pull' | 'Legs' | 'Extra'> = {
 };
 
 const CATEGORY_ORDER = ['Push', 'Pull', 'Legs', 'Extra'];
-
-function getEffectiveMuscleWeights(ex: any): Record<string, number> {
-  const weights: Record<string, number> = { ...(ex?.muscleWeights ?? {}) };
-  const cat = ex?.category;
-  const sub = (ex?.subcategory ?? '').toLowerCase();
-
-  // Ensure Push/Pull compound exercises also credit indirect arm work when unset
-  if (cat === 'Push' && sub !== 'triceps') {
-    if ((weights.triceps ?? 0) === 0) {
-      weights.triceps = sub === 'chest' || sub === 'shoulders' ? 0.5 : 0.25;
-    }
-  }
-  if (cat === 'Pull' && sub !== 'biceps') {
-    if ((weights.biceps ?? 0) === 0) {
-      weights.biceps = sub === 'back' ? 0.5 : sub === 'upper traps' ? 0.25 : 0;
-    }
-  }
-
-  return weights;
-}
 
 function GoalEditDialog({ goal, open, onClose, onSave }: {
   goal: { muscleGroup: string; lowGoal: number; highGoal: number } | null;
@@ -222,27 +187,10 @@ export default function Volume() {
   const allExercises = useQuery(api.exercises.getExercises, { category: '' });
   const updateGoal = useMutation(api.weeklyGoals.updateWeeklyGoal);
 
-  const exerciseMuscleMap = useMemo(() => {
-    const map: Record<string, Record<string, number>> = {};
-    allExercises?.forEach(ex => {
-      map[ex.name] = getEffectiveMuscleWeights(ex);
-    });
-    return map;
-  }, [allExercises]);
-
-  const muscleSetMap = useMemo(() => {
-    const map: Record<string, number> = {};
-    thisWeeksLifts?.forEach(lift => {
-      const weights = exerciseMuscleMap[lift.exerciseName] ?? {};
-      Object.entries(weights).forEach(([schemaKey, w]) => {
-        const goalKey = SCHEMA_TO_GOAL[schemaKey];
-        if (goalKey && (w as number) > 0) {
-          map[goalKey] = (map[goalKey] ?? 0) + lift.sets * (w as number);
-        }
-      });
-    });
-    return map;
-  }, [thisWeeksLifts, exerciseMuscleMap]);
+  const muscleSetMap = useMemo(
+    () => (thisWeeksLifts && allExercises ? countSetsPerMuscle(thisWeeksLifts, allExercises) : {}),
+    [thisWeeksLifts, allExercises],
+  );
 
   const groupedGoals = useMemo(() => {
     if (!weeklyGoals) return {};

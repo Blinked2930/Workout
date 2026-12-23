@@ -1,109 +1,21 @@
 import { v } from "convex/values";
 import { action, internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
+import type { ActionCtx } from "./_generated/server";
+import {
+  hasZoneMinutes,
+  parseFitHeartRate,
+  pickPrimaryZone,
+  type ZoneMinutes,
+} from "./lib/heartRateZones";
 
 const WAHOO_TOKEN_URL = "https://api.wahooligan.com/oauth/token";
 const WAHOO_WORKOUTS_URL = "https://api.wahooligan.com/v1/workouts";
+const FETCH_TIMEOUT_MS = 30_000;
 
-type ZoneMinutes = {
-  zone1Minutes?: number;
-  zone2Minutes?: number;
-  zone3Minutes?: number;
-  zone4Minutes?: number;
-  zone5Minutes?: number;
-};
-
-type FitZoneResult = ZoneMinutes & {
-  maxHeartRate?: number;
-};
-
-function zoneNumberFromHr(hr: number): 1 | 2 | 3 | 4 | 5 {
-  if (hr <= 117) return 1;
-  if (hr <= 146) return 2;
-  if (hr <= 159) return 3;
-  if (hr <= 173) return 4;
-  return 5;
-}
-
-function zoneLabelFromHr(hr?: number): string {
-  if (!hr || !Number.isFinite(hr)) return "Zone 2";
-  return `Zone ${zoneNumberFromHr(hr)}`;
-}
-
-function toRoundedMinutes(seconds: unknown): number | undefined {
-  const n = Number(seconds);
-  if (!Number.isFinite(n) || n <= 0) return undefined;
-  return Math.round((n / 60) * 10) / 10;
-}
-
-function extractZoneMinutes(workout: any, summary: any): ZoneMinutes {
-  const candidates = [
-    summary?.heart_rate_zones,
-    summary?.zones,
-    workout?.heart_rate_zones,
-    workout?.zones,
-  ].filter(Boolean);
-
-  for (const list of candidates) {
-    if (!Array.isArray(list)) continue;
-    const out: ZoneMinutes = {};
-    for (const item of list) {
-      const zoneNum = Number(item?.zone ?? item?.zone_number ?? item?.id);
-      const secs =
-        item?.duration_seconds ??
-        item?.time_in_zone_seconds ??
-        item?.seconds ??
-        (item?.duration_minutes !== undefined ? Number(item.duration_minutes) * 60 : undefined);
-      const mins = toRoundedMinutes(secs);
-      if (mins === undefined) continue;
-      if (zoneNum === 1) out.zone1Minutes = mins;
-      else if (zoneNum === 2) out.zone2Minutes = mins;
-      else if (zoneNum === 3) out.zone3Minutes = mins;
-      else if (zoneNum === 4) out.zone4Minutes = mins;
-      else if (zoneNum === 5) out.zone5Minutes = mins;
-    }
-    if (Object.keys(out).length > 0) return out;
-  }
-
-  return {
-    zone1Minutes: toRoundedMinutes(summary?.zone_1_seconds ?? summary?.time_in_zone_1),
-    zone2Minutes: toRoundedMinutes(summary?.zone_2_seconds ?? summary?.time_in_zone_2),
-    zone3Minutes: toRoundedMinutes(summary?.zone_3_seconds ?? summary?.time_in_zone_3),
-    zone4Minutes: toRoundedMinutes(summary?.zone_4_seconds ?? summary?.time_in_zone_4),
-    zone5Minutes: toRoundedMinutes(summary?.zone_5_seconds ?? summary?.time_in_zone_5),
-  };
-}
-
-function hasAnyZoneMinutes(zones: ZoneMinutes): boolean {
-  return (
-    (zones.zone1Minutes ?? 0) +
-      (zones.zone2Minutes ?? 0) +
-      (zones.zone3Minutes ?? 0) +
-      (zones.zone4Minutes ?? 0) +
-      (zones.zone5Minutes ?? 0) >
-    0
-  );
-}
-
-function pickPrimaryZone(zones: ZoneMinutes, avgHr?: number): string {
-  const entries: Array<[string, number]> = [
-    ["Zone 1", zones.zone1Minutes ?? 0],
-    ["Zone 2", zones.zone2Minutes ?? 0],
-    ["Zone 3", zones.zone3Minutes ?? 0],
-    ["Zone 4", zones.zone4Minutes ?? 0],
-    ["Zone 5", zones.zone5Minutes ?? 0],
-  ];
-  const best = entries.reduce((acc, cur) => (cur[1] > acc[1] ? cur : acc), ["", 0]);
-  if (best[1] > 0) return best[0];
-  return zoneLabelFromHr(avgHr);
-}
-
-async function parseFitZonesFromUrl(fileUrl: string, accessToken: string): Promise<FitZoneResult | null> {
-  // Install `@garmin/fitsdk` and wire `Decoder` + `Stream` here once `package.json` is confirmed.
-  // Keep this helper returning `null` until the FIT parser dependency is installed so deploys stay green.
-  void fileUrl;
-  void accessToken;
-  return null;
+function toNumber(value: unknown): number | undefined {
+  const n = Number(value);
+  return value !== null && value !== undefined && Number.isFinite(n) && n > 0 ? n : undefined;
 }
 
 export const getConnectionStatus = query({
@@ -233,102 +145,143 @@ export const exchangeCodeForTokens = action({
   },
 });
 
-async function runSyncWorkouts(ctx: any): Promise<{ imported: number }> {
+/** Returns a usable access token, refreshing it first if it is about to expire. */
+async function getAccessToken(ctx: ActionCtx): Promise<string | null> {
   const conn = await ctx.runQuery(internal.wahoo.getConnectionInternal, {});
-  if (!conn) return { imported: 0 };
+  if (!conn) return null;
+  if (Date.now() < conn.expiresAt - 5 * 60 * 1000) return conn.accessToken;
 
   const clientId = process.env.WAHOO_CLIENT_ID;
   const clientSecret = process.env.WAHOO_CLIENT_SECRET;
-  let accessToken = conn.accessToken;
-
-  if (Date.now() >= conn.expiresAt - 5 * 60 * 1000 && clientId && clientSecret) {
-    const refreshRes = await fetch(WAHOO_TOKEN_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        client_id: clientId,
-        client_secret: clientSecret,
-        refresh_token: conn.refreshToken,
-        grant_type: "refresh_token",
-      }),
-    });
-    if (!refreshRes.ok) {
-      throw new Error(`Wahoo refresh failed (${refreshRes.status})`);
-    }
-    const refreshed = await refreshRes.json();
-    accessToken = refreshed.access_token;
-    await ctx.runMutation(internal.wahoo.upsertConnectionInternal, {
-      accessToken: refreshed.access_token,
-      refreshToken: refreshed.refresh_token ?? conn.refreshToken,
-      expiresInSeconds: Number(refreshed.expires_in ?? 7200),
-      scope: refreshed.scope ?? conn.scope,
-    });
+  if (!clientId || !clientSecret) {
+    throw new Error("Missing WAHOO_CLIENT_ID or WAHOO_CLIENT_SECRET in Convex env");
   }
 
-  const res = await fetch(`${WAHOO_WORKOUTS_URL}?per_page=15`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
+  const res = await fetch(WAHOO_TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: conn.refreshToken,
+      grant_type: "refresh_token",
+    }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Wahoo workouts fetch failed (${res.status}): ${text}`);
+    throw new Error(`Wahoo refresh failed (${res.status}): ${await res.text()}`);
+  }
+  const refreshed = await res.json();
+  await ctx.runMutation(internal.wahoo.upsertConnectionInternal, {
+    accessToken: refreshed.access_token,
+    refreshToken: refreshed.refresh_token ?? conn.refreshToken,
+    expiresInSeconds: Number(refreshed.expires_in ?? 7200),
+    scope: refreshed.scope ?? conn.scope,
+  });
+  return refreshed.access_token;
+}
+
+async function wahooGet(url: string, accessToken: string): Promise<any> {
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  if (!res.ok) {
+    throw new Error(`Wahoo request failed (${res.status}): ${await res.text()}`);
+  }
+  return await res.json();
+}
+
+/** Downloads a workout's FIT file from Wahoo's CDN, which takes no Authorization header. */
+async function fetchFitHeartRate(fileUrl: string) {
+  const res = await fetch(fileUrl, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  if (!res.ok) throw new Error(`FIT download failed (${res.status})`);
+  return parseFitHeartRate(new Uint8Array(await res.arrayBuffer()));
+}
+
+async function importWorkout(
+  ctx: ActionCtx,
+  accessToken: string,
+  workout: any,
+  options: { rereadFit: boolean },
+): Promise<{ imported: boolean; hasZones: boolean }> {
+  let summary = workout?.workout_summary;
+  const seconds = toNumber(summary?.duration_active_accum) ?? toNumber(summary?.duration_total_accum);
+  const duration = Math.round((seconds ?? 0) / 60);
+  if (!workout?.id || !duration) return { imported: false, hasZones: false };
+
+  const externalId = `wahoo_${workout.id}`;
+  const existing = await ctx.runQuery(internal.wahoo.getSessionByExternalIdInternal, { externalId });
+  const avgHeartRate = toNumber(summary.heart_rate_avg);
+  let maxHeartRate = toNumber(summary.heart_rate_max) ?? existing?.maxHeartRate;
+  let zones: ZoneMinutes = {
+    zone1Minutes: existing?.zone1Minutes,
+    zone2Minutes: existing?.zone2Minutes,
+    zone3Minutes: existing?.zone3Minutes,
+    zone4Minutes: existing?.zone4Minutes,
+    zone5Minutes: existing?.zone5Minutes,
+  };
+
+  // FIT files are only read once per workout, unless Wahoo tells us the workout changed.
+  const needsFit = !existing?.userEdited && (options.rereadFit || !hasZoneMinutes(zones));
+  if (needsFit && avgHeartRate) {
+    try {
+      if (!summary.file?.url) {
+        const detail = await wahooGet(`${WAHOO_WORKOUTS_URL}/${workout.id}`, accessToken);
+        summary = detail?.workout_summary ?? summary;
+      }
+      if (summary.file?.url) {
+        const fit = await fetchFitHeartRate(summary.file.url);
+        if (hasZoneMinutes(fit.zones)) {
+          zones = fit.zones;
+          maxHeartRate = fit.maxHeartRate ?? maxHeartRate;
+        }
+      }
+    } catch (error) {
+      // Still import the workout; it falls back to its average heart rate and is retried next sync.
+      console.error(`Could not read zones for Wahoo workout ${workout.id}:`, error);
+    }
   }
 
-  const payload = await res.json();
+  const distanceMeters = toNumber(summary.distance_accum);
+  const startedAt = workout.starts ? new Date(workout.starts).getTime() : NaN;
+
+  await ctx.runMutation(internal.wahoo.upsertCardioFromWahooInternal, {
+    externalId,
+    movementType: workout.name || "Other",
+    duration,
+    distance: distanceMeters ? Number((distanceMeters * 0.000621371).toFixed(2)) : undefined,
+    zone: pickPrimaryZone(zones, avgHeartRate),
+    avgHeartRate,
+    maxHeartRate,
+    calories: toNumber(summary.calories_accum),
+    ascentMeters: toNumber(summary.ascent_accum),
+    avgSpeedMps: toNumber(summary.speed_avg),
+    timestamp: Number.isFinite(startedAt) ? startedAt : (existing?.timestamp ?? Date.now()),
+    ...zones,
+  });
+  return { imported: true, hasZones: hasZoneMinutes(zones) };
+}
+
+async function runSyncWorkouts(ctx: ActionCtx): Promise<{ imported: number; withZones: number }> {
+  const accessToken = await getAccessToken(ctx);
+  if (!accessToken) return { imported: 0, withZones: 0 };
+
+  const payload = await wahooGet(`${WAHOO_WORKOUTS_URL}?per_page=15`, accessToken);
   const workouts: any[] = Array.isArray(payload?.workouts) ? payload.workouts : [];
   let imported = 0;
-
-  for (const w of workouts) {
-    const summary = w?.workout_summary ?? w;
-    const durationMin = Math.round(
-      Number(summary?.duration_active_accum ?? summary?.duration_total_accum ?? 0) / 60
-    );
-    if (!durationMin) continue;
-
-    const avgHr = summary?.heart_rate_avg ? Number(summary.heart_rate_avg) : undefined;
-    let zones = extractZoneMinutes(w, summary);
-    let maxHeartRate = summary?.heart_rate_max ? Number(summary.heart_rate_max) : undefined;
-
-    if (!hasAnyZoneMinutes(zones) && summary?.file?.url) {
-      const fitZones = await parseFitZonesFromUrl(summary.file.url, accessToken);
-      if (fitZones) {
-        zones = {
-          zone1Minutes: fitZones.zone1Minutes,
-          zone2Minutes: fitZones.zone2Minutes,
-          zone3Minutes: fitZones.zone3Minutes,
-          zone4Minutes: fitZones.zone4Minutes,
-          zone5Minutes: fitZones.zone5Minutes,
-        };
-        if (fitZones.maxHeartRate) maxHeartRate = fitZones.maxHeartRate;
-      }
-    }
-
-    const zone = pickPrimaryZone(zones, avgHr);
-
-    await ctx.runMutation(internal.wahoo.upsertCardioFromWahooInternal, {
-      externalId: `wahoo_${w.id}`,
-      movementType: w.name || "Bike",
-      duration: durationMin,
-      distance: summary?.distance_accum
-        ? Number((Number(summary.distance_accum) * 0.000621371).toFixed(2))
-        : undefined,
-      zone,
-      avgHeartRate: avgHr,
-      maxHeartRate,
-      calories: summary?.calories_accum ? Number(summary.calories_accum) : undefined,
-      ascentMeters: summary?.ascent_accum ? Number(summary.ascent_accum) : undefined,
-      avgSpeedMps: summary?.speed_avg ? Number(summary.speed_avg) : undefined,
-      timestamp: w.starts ? new Date(w.starts).getTime() : Date.now(),
-      ...zones,
-    });
-    imported++;
+  let withZones = 0;
+  for (const workout of workouts) {
+    const result = await importWorkout(ctx, accessToken, workout, { rereadFit: false });
+    if (result.imported) imported++;
+    if (result.hasZones) withZones++;
   }
-
-  return { imported };
+  return { imported, withZones };
 }
 
 export const syncRecentWorkouts = action({
   args: {},
-  handler: async (ctx) => {
+  handler: async (ctx): Promise<{ imported: number; withZones: number }> => {
     const conn = await ctx.runQuery(internal.wahoo.getConnectionInternal, {});
     if (!conn) throw new Error("Wahoo is not connected yet.");
     return await runSyncWorkouts(ctx);
@@ -337,8 +290,32 @@ export const syncRecentWorkouts = action({
 
 export const syncRecentWorkoutsInternal = internalAction({
   args: {},
-  handler: async (ctx) => {
+  handler: async (ctx): Promise<{ imported: number; withZones: number }> => {
     return await runSyncWorkouts(ctx);
+  },
+});
+
+/** Imports one workout after a webhook. Everything is read back from Wahoo, not from the webhook. */
+export const importWorkoutInternal = internalAction({
+  args: { workoutId: v.string() },
+  handler: async (ctx, { workoutId }) => {
+    const accessToken = await getAccessToken(ctx);
+    if (!accessToken) return;
+    const workout = await wahooGet(
+      `${WAHOO_WORKOUTS_URL}/${encodeURIComponent(workoutId)}`,
+      accessToken,
+    );
+    await importWorkout(ctx, accessToken, workout, { rereadFit: true });
+  },
+});
+
+export const getSessionByExternalIdInternal = internalQuery({
+  args: { externalId: v.string() },
+  handler: async (ctx, { externalId }) => {
+    return await ctx.db
+      .query("cardioSessions")
+      .withIndex("by_externalId", (q) => q.eq("externalId", externalId))
+      .first();
   },
 });
 
@@ -373,7 +350,17 @@ export const upsertCardioFromWahooInternal = internalMutation({
     };
 
     if (existing) {
-      await ctx.db.patch(existing._id, doc);
+      // The user corrected this session by hand, so a sync must not undo it.
+      if (existing.userEdited) return existing._id;
+      // A changed FIT file can drop a zone entirely, so clear the ones that are missing.
+      await ctx.db.patch(existing._id, {
+        ...doc,
+        zone1Minutes: args.zone1Minutes,
+        zone2Minutes: args.zone2Minutes,
+        zone3Minutes: args.zone3Minutes,
+        zone4Minutes: args.zone4Minutes,
+        zone5Minutes: args.zone5Minutes,
+      });
       return existing._id;
     }
     return await ctx.db.insert("cardioSessions", doc);

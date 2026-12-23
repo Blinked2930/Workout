@@ -67,6 +67,7 @@ export default defineSchema({
     zone3Minutes: v.optional(v.number()),
     zone4Minutes: v.optional(v.number()),
     zone5Minutes: v.optional(v.number()),
+    userEdited: v.optional(v.boolean()),
   })
     .index("by_timestamp", ["timestamp"])
     .index("by_zone", ["zone"])

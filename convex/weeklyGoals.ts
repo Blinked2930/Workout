@@ -15,19 +15,19 @@ export const seedWeeklyGoals = mutation({
     if (existing.length > 0) return;
 
     const goals = [
-      { muscleGroup: "Chest", lowGoal: 8, highGoal: 15 },
-      { muscleGroup: "Shoulders", lowGoal: 10, highGoal: 20 },
-      { muscleGroup: "Triceps - Isolation", lowGoal: 6, highGoal: 10 },
-      { muscleGroup: "Back", lowGoal: 10, highGoal: 20 },
-      { muscleGroup: "Upper Traps", lowGoal: 3, highGoal: 10 },
-      { muscleGroup: "Biceps - Isolation", lowGoal: 6, highGoal: 10 },
-      { muscleGroup: "Glute", lowGoal: 10, highGoal: 20 },
-      { muscleGroup: "Quads", lowGoal: 10, highGoal: 15 },
-      { muscleGroup: "Hamstrings", lowGoal: 8, highGoal: 12 },
-      { muscleGroup: "Calves", lowGoal: 6, highGoal: 10 },
-      { muscleGroup: "Forearms", lowGoal: 3, highGoal: 8 },
-      { muscleGroup: "Neck", lowGoal: 3, highGoal: 10 },
-      { muscleGroup: "Core", lowGoal: 6, highGoal: 10 },
+      { muscleGroup: "chest", lowGoal: 8, highGoal: 15 },
+      { muscleGroup: "shoulders", lowGoal: 10, highGoal: 20 },
+      { muscleGroup: "triceps", lowGoal: 6, highGoal: 10 },
+      { muscleGroup: "back", lowGoal: 10, highGoal: 20 },
+      { muscleGroup: "upperTraps", lowGoal: 3, highGoal: 10 },
+      { muscleGroup: "biceps", lowGoal: 6, highGoal: 10 },
+      { muscleGroup: "glutes", lowGoal: 10, highGoal: 20 },
+      { muscleGroup: "quads", lowGoal: 10, highGoal: 15 },
+      { muscleGroup: "hamstrings", lowGoal: 8, highGoal: 12 },
+      { muscleGroup: "calves", lowGoal: 6, highGoal: 10 },
+      { muscleGroup: "forearms", lowGoal: 3, highGoal: 8 },
+      { muscleGroup: "neck", lowGoal: 3, highGoal: 10 },
+      { muscleGroup: "core", lowGoal: 6, highGoal: 10 },
     ];
 
     for (const goal of goals) {
