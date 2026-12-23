@@ -20,7 +20,7 @@ import SearchIcon from "@mui/icons-material/Search";
 import CloseIcon from "@mui/icons-material/Close";
 import AddTaskIcon from "@mui/icons-material/AddTask";
 import { useUnit } from "../context/UnitContext";
-import { formatClockSeconds } from "../components/LiftingRestClock";
+import { formatClockSeconds } from "../hooks/useLiftingRestClock";
 import { rankExercises } from "../utils/exerciseSearch";
 
 const WEIGHTED_METRICS = [

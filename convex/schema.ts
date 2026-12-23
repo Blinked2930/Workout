@@ -68,10 +68,19 @@ export default defineSchema({
     zone4Minutes: v.optional(v.number()),
     zone5Minutes: v.optional(v.number()),
     userEdited: v.optional(v.boolean()),
+    // Seconds spent at each heart rate, kept so zones can be recalculated when the limits change.
+    hrSeconds: v.optional(v.array(v.object({ bpm: v.number(), seconds: v.number() }))),
   })
     .index("by_timestamp", ["timestamp"])
     .index("by_zone", ["zone"])
     .index("by_externalId", ["externalId"]),
+
+  cardioSettings: defineTable({
+    key: v.string(),
+    zoneUpperBpm: v.optional(v.array(v.number())),
+    zone23Goal: v.optional(v.number()),
+    zone45Goal: v.optional(v.number()),
+  }).index("by_key", ["key"]),
 
   wahooConnections: defineTable({
     key: v.string(),

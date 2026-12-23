@@ -1,5 +1,5 @@
 // Single source of truth for how many sets each muscle earns from a lift.
-// Used by the Volume page, the weekly summary, the AI coach and the exercise editor.
+// Used by the Volume page, the weekly summary and the exercise editor.
 
 export type MuscleWeights = Record<string, number>;
 
@@ -90,17 +90,4 @@ export function countSetsPerMuscle(
     }
   }
   return totals;
-}
-
-const LEGACY_GOAL_KEYS: Record<string, string> = {
-  "triceps - isolation": "triceps",
-  "biceps - isolation": "biceps",
-  "upper traps": "upperTraps",
-  glute: "glutes",
-};
-
-/** Older seeds stored goals under display labels ("Glute", "Biceps - Isolation"). */
-export function normalizeGoalKey(muscleGroup: string): string {
-  const lower = muscleGroup.toLowerCase();
-  return LEGACY_GOAL_KEYS[lower] ?? MUSCLE_KEYS.find((k) => k.toLowerCase() === lower) ?? muscleGroup;
 }

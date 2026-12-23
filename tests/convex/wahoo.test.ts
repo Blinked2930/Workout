@@ -2,7 +2,8 @@ import { Encoder, Profile } from '@garmin/fitsdk';
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { api, internal } from '../../convex/_generated/api';
-import { parseFitHeartRate, zoneNumberFromHr } from '../../convex/lib/heartRateZones';
+import { parseFitHeartRate } from '../../convex/lib/fit';
+import { DEFAULT_ZONE_UPPER_BPM, zoneNumberFromHr } from '../../convex/lib/heartRateZones';
 import schema from '../../convex/schema';
 
 const modules = import.meta.glob('../../convex/**/!(*.d).{ts,js}');
@@ -78,15 +79,18 @@ const webhookBody = {
 };
 
 test('zone boundaries', () => {
-  expect([117, 118, 146, 147, 159, 160, 173, 174].map(zoneNumberFromHr)).toEqual([1, 2, 2, 3, 3, 4, 4, 5]);
+  expect([117, 118, 146, 147, 159, 160, 173, 174].map((hr) => zoneNumberFromHr(hr, DEFAULT_ZONE_UPPER_BPM))).toEqual([1, 2, 2, 3, 3, 4, 4, 5]);
 });
 
-test('FIT time is split by zone and pauses are not counted', () => {
+test('FIT time is totalled per heart rate and pauses are not counted', () => {
   const result = parseFitHeartRate(fitFile([
     { hr: 130, minutes: 10, gapAfter: 15 },
     { hr: 180, minutes: 5 },
   ]));
-  expect(result).toEqual({ zones: { zone2Minutes: 10, zone5Minutes: 5 }, maxHeartRate: 180 });
+  expect(result).toEqual({
+    hrSeconds: [{ bpm: 130, seconds: 599 }, { bpm: 180, seconds: 299 }],
+    maxHeartRate: 180,
+  });
 });
 
 test('a file that is not FIT is rejected', () => {
@@ -178,4 +182,41 @@ test('editing the zone replaces the split and survives the next sync', async () 
   const [edited] = await sessions(t);
   expect(edited).toMatchObject({ zone: 'Zone 2', userEdited: true });
   expect(edited.zone4Minutes).toBeUndefined();
+});
+
+test('new zone limits re-split past sessions and apply to later syncs', async () => {
+  const t = await connected();
+  await t.action(api.wahoo.syncRecentWorkouts, {});
+  const manual = await t.mutation(api.cardio.logCardio, { movementType: 'Run', duration: 30, zone: 'Zone 2' });
+
+  const zoneUpperBpm = [120, 135, 150, 160];
+  expect(await t.mutation(api.cardioSettings.setZones, { zoneUpperBpm })).toEqual({ updatedSessions: 1 });
+  const split = { zone: 'Zone 5', zone1Minutes: 4, zone3Minutes: 8, zone5Minutes: 12 };
+  const find = async (id: string) => (await sessions(t)).find((s) => s._id === id || s.externalId === id);
+  const wahooId = `wahoo_${workout.id}`;
+  expect(await find(wahooId)).toMatchObject(split);
+  expect((await find(wahooId))?.zone2Minutes).toBeUndefined();
+  expect((await find(manual))?.zone).toBe('Zone 2');
+
+  await t.action(api.wahoo.syncRecentWorkouts, {});
+  expect(await find(wahooId)).toMatchObject(split);
+  expect(await find(wahooId)).not.toHaveProperty('hrSeconds');
+});
+
+test('zone limits must rise, and goals are saved separately', async () => {
+  const t = await connected();
+  await expect(t.mutation(api.cardioSettings.setZones, { zoneUpperBpm: [120, 110, 150, 160] })).rejects.toThrow();
+  await t.mutation(api.cardioSettings.setGoals, { zone23Goal: 200, zone45Goal: 30 });
+  expect(await t.query(api.cardioSettings.get, {})).toEqual({
+    zoneUpperBpm: DEFAULT_ZONE_UPPER_BPM, zone23Goal: 200, zone45Goal: 30,
+  });
+});
+
+test('the Make webhook works out the zone from heart rate when none is sent', async () => {
+  const t = await connected();
+  const res = await t.fetch('/make-cardio-webhook', {
+    method: 'POST', body: JSON.stringify({ duration: 20, avgHeartRate: 165 }),
+  });
+  expect(res.status).toBe(200);
+  expect((await sessions(t))[0].zone).toBe('Zone 4');
 });

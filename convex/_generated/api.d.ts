@@ -8,14 +8,17 @@
  * @module
  */
 
-import type * as ai from "../ai.js";
 import type * as api_ from "../api.js";
 import type * as cardio from "../cardio.js";
+import type * as cardioSettings from "../cardioSettings.js";
 import type * as crons from "../crons.js";
 import type * as demo from "../demo.js";
 import type * as exercises from "../exercises.js";
 import type * as files from "../files.js";
 import type * as http from "../http.js";
+import type * as lib_fit from "../lib/fit.js";
+import type * as lib_heartRateZones from "../lib/heartRateZones.js";
+import type * as lib_muscleWeights from "../lib/muscleWeights.js";
 import type * as lifts from "../lifts.js";
 import type * as migrate from "../migrate.js";
 import type * as seed from "../seed.js";
@@ -31,14 +34,17 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
-  ai: typeof ai;
   api: typeof api_;
   cardio: typeof cardio;
+  cardioSettings: typeof cardioSettings;
   crons: typeof crons;
   demo: typeof demo;
   exercises: typeof exercises;
   files: typeof files;
   http: typeof http;
+  "lib/fit": typeof lib_fit;
+  "lib/heartRateZones": typeof lib_heartRateZones;
+  "lib/muscleWeights": typeof lib_muscleWeights;
   lifts: typeof lifts;
   migrate: typeof migrate;
   seed: typeof seed;

@@ -15,6 +15,7 @@ export default defineConfig({
           globals: true,
         },
       },
+      { test: { name: 'unit', include: ['tests/unit/**/*.test.ts'] } },
       {
         test: {
           name: 'convex',

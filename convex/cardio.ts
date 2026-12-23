@@ -1,6 +1,13 @@
 import { v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
-import { hasZoneMinutes } from "./lib/heartRateZones";
+import { getZoneUpperBpm } from "./cardioSettings";
+import { hasZoneMinutes, zoneLabelFromHr } from "./lib/heartRateZones";
+
+// The per-bpm data is only needed on the server and would bloat every list the app loads.
+function withoutHrSeconds({ hrSeconds: _hrSeconds, ...session }: Doc<"cardioSessions">) {
+  return session;
+}
 
 export const logCardio = mutation({
   args: {
@@ -51,7 +58,7 @@ export const logCardioFromWebhook = mutation({
     duration: v.number(),
     distance: v.optional(v.number()),
     rpe: v.optional(v.number()),
-    zone: v.string(),
+    zone: v.optional(v.string()),
     notes: v.optional(v.string()),
     timestamp: v.optional(v.number()),
     avgHeartRate: v.optional(v.number()),
@@ -63,13 +70,14 @@ export const logCardioFromWebhook = mutation({
     zone5Minutes: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    const zone = args.zone ?? zoneLabelFromHr(args.avgHeartRate, await getZoneUpperBpm(ctx));
     if (args.externalId) {
       const existing = await ctx.db
         .query("cardioSessions")
         .withIndex("by_externalId", (q) => q.eq("externalId", args.externalId))
         .first();
       if (existing) {
-        await ctx.db.patch(existing._id, { ...args });
+        await ctx.db.patch(existing._id, { ...args, zone });
         return existing._id;
       }
     }
@@ -80,7 +88,7 @@ export const logCardioFromWebhook = mutation({
       duration: args.duration,
       distance: args.distance,
       rpe: args.rpe,
-      zone: args.zone,
+      zone,
       notes: args.notes,
       externalId: args.externalId,
       source: args.source ?? "make",
@@ -147,11 +155,12 @@ export const updateCardio = mutation({
 export const getCardioSessions = query({
   args: {},
   handler: async (ctx) => {
-    return await ctx.db
+    const sessions = await ctx.db
       .query("cardioSessions")
       .withIndex("by_timestamp")
       .order("desc")
       .collect();
+    return sessions.map(withoutHrSeconds);
   },
 });
 
@@ -165,11 +174,11 @@ export const getThisWeeksCardio = query({
     const monday = new Date(startOfWeek);
     monday.setHours(0, 0, 0, 0);
 
-    return await ctx.db
+    const sessions = await ctx.db
       .query("cardioSessions")
-      .withIndex("by_timestamp")
-      .filter(q => q.gte(q.field("timestamp"), monday.getTime()))
+      .withIndex("by_timestamp", (q) => q.gte("timestamp", monday.getTime()))
       .collect();
+    return sessions.map(withoutHrSeconds);
   },
 });
 

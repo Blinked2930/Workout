@@ -19,7 +19,7 @@ import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { useUnit } from '../context/UnitContext';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { useNavigate } from 'react-router-dom';
-import { formatClockSeconds, type RestClockMode } from '../components/LiftingRestClock';
+import { formatClockSeconds } from '../hooks/useLiftingRestClock';
 import { rankExercises } from '../utils/exerciseSearch';
 
 const CATEGORIES = ['Push', 'Pull', 'Legs', 'Extra'];
@@ -87,7 +87,7 @@ export default function Home() {
   const [sets, setSets] = useState<string | number>('');
   const [rir, setRir] = useState('');
   const [restSec, setRestSec] = useState('');
-  const [restMode, setRestMode] = useState<RestClockMode>('timer');
+  const [restMode, setRestMode] = useState<'timer' | 'stopwatch'>('timer');
   const [restTargetSec, setRestTargetSec] = useState<number | undefined>(undefined);
   const [notes, setNotes] = useState('');
   const [timestamp, setTimestamp] = useState<number>(Date.now());
@@ -431,7 +431,7 @@ export default function Home() {
                 </Box>
                 <Box sx={{ display: 'flex', gap: 1.5 }}>
                   <TextField
-                    label="Rest before set (sec)"
+                    label="Rest between sets (sec)"
                     type="number"
                     size="small"
                     fullWidth
@@ -441,7 +441,7 @@ export default function Home() {
                   />
                   <FormControl size="small" sx={{ minWidth: 135 }}>
                     <InputLabel>Rest Mode</InputLabel>
-                    <Select value={restMode} onChange={e => setRestMode(e.target.value as RestClockMode)} label="Rest Mode">
+                    <Select value={restMode} onChange={e => setRestMode(e.target.value as 'timer' | 'stopwatch')} label="Rest Mode">
                       <MenuItem value="timer">Timer</MenuItem>
                       <MenuItem value="stopwatch">Stopwatch</MenuItem>
                     </Select>

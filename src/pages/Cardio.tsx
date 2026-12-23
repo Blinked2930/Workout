@@ -7,6 +7,8 @@ import {
 } from '@mui/material';
 import { useQuery, useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
+import { DEFAULT_ZONE_UPPER_BPM } from '../../convex/lib/heartRateZones';
+import { ZoneLimitsDialog } from '../components/ZoneLimitsDialog';
 import CloseIcon from '@mui/icons-material/Close';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
@@ -219,13 +221,17 @@ export default function Cardio() {
   const [editGoalsOpen, setEditGoalsOpen] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm());
-  const [zone23Goal, setZone23Goal] = useState(150);
-  const [zone45Goal, setZone45Goal] = useState(45);
+  const [editZonesOpen, setEditZonesOpen] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   const sessions = useQuery(api.cardio.getCardioSessions, {});
   const thisWeek = useQuery(api.cardio.getThisWeeksCardio);
+  const settings = useQuery(api.cardioSettings.get);
+  const zone23Goal = settings?.zone23Goal ?? 150;
+  const zone45Goal = settings?.zone45Goal ?? 45;
+  const zoneUpperBpm = settings?.zoneUpperBpm ?? DEFAULT_ZONE_UPPER_BPM;
+  const saveGoals = useMutation(api.cardioSettings.setGoals);
   const logCardio = useMutation(api.cardio.logCardio);
   const updateCardio = useMutation(api.cardio.updateCardio);
   const deleteCardio = useMutation(api.cardio.deleteCardio);
@@ -318,6 +324,19 @@ export default function Cardio() {
       setErrorMsg('Failed to save cardio session.');
     }
   };
+
+  const handleSaveGoals = async (z23: number, z45: number) => {
+    try {
+      await saveGoals({ zone23Goal: z23, zone45Goal: z45 });
+      setEditGoalsOpen(false);
+    } catch (err) {
+      console.error(err);
+      setErrorMsg('Failed to save goals.');
+    }
+  };
+
+  const zoneRange = (i: number) =>
+    i === 0 ? `≤${zoneUpperBpm[0]}` : i === 4 ? `${zoneUpperBpm[3] + 1}+` : `${zoneUpperBpm[i - 1] + 1}–${zoneUpperBpm[i]}`;
 
   const confirmDelete = async () => {
     if (!deleteConfirmId) return;
@@ -449,16 +468,22 @@ export default function Cardio() {
       </Box>
 
       {/* INDIVIDUAL ZONES BREAKDOWN */}
-      <Typography sx={{ fontSize: '0.72rem', fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.1em', mb: 1.5 }}>
-        Individual Zone Breakdown
-      </Typography>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+        <Typography sx={{ fontSize: '0.72rem', fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
+          Individual Zone Breakdown
+        </Typography>
+        <Button size="small" disabled={!settings} onClick={() => setEditZonesOpen(true)} sx={{ fontSize: '0.8rem' }}>
+          Edit zones
+        </Button>
+      </Box>
 
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 1, mb: 4 }}>
-        {ZONES.map(({ value, emoji, color }) => (
+        {ZONES.map(({ value, emoji, color }, i) => (
           <Box key={value} sx={{ p: 1.1, borderRadius: 0.75, textAlign: 'center', bgcolor: `${color}0D`, border: `1px solid ${color}33` }}>
             <Typography sx={{ fontSize: '1.15rem', mb: 0.2 }}>{emoji}</Typography>
             <Typography sx={{ fontWeight: 800, fontSize: '0.95rem', color }}>{Math.round(zoneMinutes[value] || 0)}m</Typography>
             <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', fontWeight: 700 }}>{value}</Typography>
+            <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', whiteSpace: 'nowrap' }}>{zoneRange(i)}</Typography>
           </Box>
         ))}
       </Box>
@@ -590,8 +615,20 @@ export default function Cardio() {
         zone23Goal={zone23Goal}
         zone45Goal={zone45Goal}
         onClose={() => setEditGoalsOpen(false)}
-        onSave={(z23, z45) => { setZone23Goal(z23); setZone45Goal(z45); setEditGoalsOpen(false); }}
+        onSave={handleSaveGoals}
       />
+
+      {editZonesOpen && (
+        <ZoneLimitsDialog
+          zones={ZONES}
+          zoneUpperBpm={zoneUpperBpm}
+          onClose={() => setEditZonesOpen(false)}
+          onSaved={(updated) => {
+            setEditZonesOpen(false);
+            setSuccessMsg(`Zones saved. ${updated} Wahoo ${updated === 1 ? 'workout' : 'workouts'} re-split.`);
+          }}
+        />
+      )}
 
       <Dialog open={!!deleteConfirmId} onClose={() => setDeleteConfirmId(null)} maxWidth="xs">
         <DialogTitle sx={{ fontWeight: 800, color: '#ff4d6d' }}>Delete Session?</DialogTitle>
