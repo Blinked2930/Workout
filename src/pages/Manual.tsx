@@ -4,7 +4,7 @@ import {
   Box, Typography, Paper, Button, TextField,
   Dialog, DialogTitle, DialogContent, DialogActions, IconButton,
   Collapse, Chip, Select, MenuItem, InputAdornment,
-  FormControl, InputLabel
+  FormControlLabel, Switch
 } from '@mui/material';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api';
@@ -21,13 +21,14 @@ import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { enGB } from 'date-fns/locale';
 import { useUnit } from '../context/UnitContext';
 import { useNavigate } from 'react-router-dom';
+import { LiftingRestClock } from '../components/LiftingRestClock';
 import {
-  LiftingRestClock,
-  useLiftingRestClock,
   formatClockSeconds,
-  type RestClockMode,
-  type RestTelemetryPayload,
-} from '../components/LiftingRestClock';
+  INTERRUPTED_THRESHOLD_SEC,
+  useLiftingRestClock,
+} from '../hooks/useLiftingRestClock';
+import { useSetTracker } from '../hooks/useSetTracker';
+import { averageRest, finishRest, finishSet, NO_SETS, undoSet } from '../utils/setTracker';
 import { rankExercises } from '../utils/exerciseSearch';
 
 interface WorkoutBlockItem {
@@ -103,6 +104,8 @@ export default function Manual() {
   const { unit, displayWeight, toDisplay, toDB } = useUnit();
   const navigate = useNavigate();
   const restClock = useLiftingRestClock();
+  const setTracker = useSetTracker();
+  const [pickedClockExercise, setPickedClockExercise] = useState<string | null>(null);
 
   const [phase, setPhase] = useState<'SETUP' | 'WORKOUT'>(() => {
     try { return (localStorage.getItem('manual_phase') as any) || 'SETUP'; }
@@ -176,8 +179,7 @@ export default function Manual() {
   const [logReps, setLogReps] = useState<string | number>('');
   const [logSets, setLogSets] = useState<string | number>('');
   const [logRestSec, setLogRestSec] = useState<string>('');
-  const [logRestMode, setLogRestMode] = useState<RestClockMode>('timer');
-  const [logRestTargetSec, setLogRestTargetSec] = useState<number | undefined>(undefined);
+  const [saveRest, setSaveRest] = useState(false);
   const [logNotes, setLogNotes] = useState<string>('');
   const [logTimestamp, setLogTimestamp] = useState<number>(Date.now());
   const [isSavingLog, setIsSavingLog] = useState(false);
@@ -419,6 +421,7 @@ export default function Manual() {
     setSelectedExercisesList([]);
     setSetupEquipment({});
     restClock.reset();
+    setTracker.clear();
     setPhase('SETUP');
   };
 
@@ -436,7 +439,7 @@ export default function Manual() {
     }
   };
 
-  const openLogger = (exerciseName: string, equipment: string, prefillRest?: RestTelemetryPayload | null) => {
+  const openLogger = (exerciseName: string, equipment: string) => {
     const resolvedEq = equipment || getLastEquipmentForExercise(exerciseName);
     setActiveLoggingExercise(exerciseName);
     setLogTimestamp(Date.now());
@@ -460,31 +463,48 @@ export default function Manual() {
 
     setLogWeight('');
     setLogReps('');
-    setLogSets('');
-    setLogRestSec(prefillRest ? String(prefillRest.restSeconds) : '');
-    setLogRestMode(prefillRest?.restMode ?? restClock.mode);
-    setLogRestTargetSec(
-      prefillRest?.restTargetSeconds ?? (restClock.mode !== 'stopwatch' ? restClock.effectiveTargetSec : undefined)
-    );
+    // Sets counted with the rest clock are filled in. Rest is offered, but only saved if asked for.
+    const tracked = setTracker.get(exerciseName);
+    setLogSets(tracked.sets > 0 ? String(tracked.sets) : '');
+    setLogRestSec(String(averageRest(tracked) ?? ''));
+    setSaveRest(false);
     setLogNotes('');
 
     setLogModalOpen(true);
   };
 
-  const handleAttachRestFromClock = (payload: RestTelemetryPayload) => {
-    if (logModalOpen) {
-      setLogRestSec(String(payload.restSeconds));
-      setLogRestMode(payload.restMode);
-      setLogRestTargetSec(payload.restTargetSeconds);
-      return;
-    }
-    const nextExercise =
-      workoutData?.mainBlock.find(ex => !completedExercises[ex.name]) ||
-      workoutData?.mainBlock[0];
-    if (nextExercise) {
-      const eq = nextExercise.equipment || getLastEquipmentForExercise(nextExercise.name);
-      openLogger(nextExercise.name, eq, payload);
-    }
+  // The clock follows the exercise the user picked, or else the first one still to do.
+  const openExercises = (workoutData?.mainBlock ?? [])
+    .map(ex => ex.name)
+    .filter(name => !completedExercises[name]);
+  const clockExercise =
+    pickedClockExercise && openExercises.includes(pickedClockExercise)
+      ? pickedClockExercise
+      : openExercises[0] ?? null;
+  const clockTracked = clockExercise ? setTracker.get(clockExercise) : NO_SETS;
+
+  const handleClockSetDone = () => {
+    if (!clockExercise) return;
+    setTracker.update(clockExercise, finishSet);
+    restClock.startRest(clockTracked.sets);
+  };
+
+  const handleClockStartSet = () => {
+    if (!clockExercise) return;
+    const rested = restClock.elapsedSec;
+    setTracker.update(clockExercise, tracked => finishRest(tracked, rested));
+    restClock.reset();
+  };
+
+  const handleClockUndoSet = () => {
+    if (!clockExercise) return;
+    setTracker.update(clockExercise, undoSet);
+    restClock.reset();
+  };
+
+  const handleClockLogExercise = () => {
+    const ex = workoutData?.mainBlock.find(item => item.name === clockExercise);
+    if (ex) openLogger(ex.name, ex.equipment || getLastEquipmentForExercise(ex.name));
   };
 
   const handleSaveLogToDB = async () => {
@@ -509,25 +529,8 @@ export default function Manual() {
             ? parseInt(String(ghostSets).replace(/[^\d.-]/g, ''), 10)
             : 1;
 
-      let parsedRest = logRestSec.trim() !== '' ? Math.max(0, parseInt(logRestSec, 10)) : undefined;
-      let resolvedRestMode: RestClockMode = logRestMode;
-      let resolvedRestTarget = logRestTargetSec;
-
-      if (parsedRest === undefined && restClock.elapsedSec > 0) {
-        const consumed = restClock.consumeRestTelemetry();
-        if (consumed) {
-          parsedRest = consumed.restSeconds;
-          resolvedRestMode = consumed.restMode;
-          resolvedRestTarget = consumed.restTargetSeconds;
-        }
-      }
-
-      const backendRestMode: 'timer' | 'stopwatch' | undefined =
-        parsedRest !== undefined
-          ? resolvedRestMode === 'stopwatch'
-            ? 'stopwatch'
-            : 'timer'
-          : undefined;
+      const restSeconds = saveRest ? parseInt(logRestSec, 10) || undefined : undefined;
+      const restMode = restClock.mode === 'stopwatch' ? 'stopwatch' : 'timer';
 
       await logSet({
         exerciseName: activeLoggingExercise,
@@ -538,17 +541,17 @@ export default function Manual() {
         sets: finalSets || 1,
         notes: logNotes || undefined,
         timestamp: logTimestamp,
-        restSeconds: parsedRest,
-        restTargetSeconds:
-          parsedRest !== undefined && backendRestMode === 'timer'
-            ? (resolvedRestTarget ?? restClock.effectiveTargetSec)
-            : undefined,
-        restMode: backendRestMode,
-        restInterrupted: parsedRest !== undefined ? parsedRest >= 600 : undefined,
+        ...(restSeconds !== undefined && {
+          restSeconds,
+          restMode,
+          restTargetSeconds: restMode === 'timer' ? restClock.targetSeconds : undefined,
+          restInterrupted: restSeconds >= INTERRUPTED_THRESHOLD_SEC,
+        }),
       });
 
       setLoggedExercises(prev => ({ ...prev, [activeLoggingExercise]: true }));
       setCompletedExercises(prev => ({ ...prev, [activeLoggingExercise]: true }));
+      setTracker.clear(activeLoggingExercise);
       setLogModalOpen(false);
     } finally {
       setIsSavingLog(false);
@@ -760,7 +763,7 @@ export default function Manual() {
 
   return (
     <LocalizationProvider dateAdapter={AdapterDateFns} adapterLocale={enGB}>
-      <Box sx={{ px: { xs: 2, md: 4 }, pt: { xs: 3, md: 5 }, pb: 10, maxWidth: { xs: 480, md: 900 }, mx: 'auto', display: 'flex', flexDirection: 'column', gap: 3 }}>
+      <Box sx={{ px: { xs: 2, md: 4 }, pt: { xs: 3, md: 5 }, pb: phase === 'WORKOUT' ? 12 : 10, maxWidth: { xs: 480, md: 900 }, mx: 'auto', display: 'flex', flexDirection: 'column', gap: 3 }}>
 
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <Box>
@@ -921,7 +924,14 @@ export default function Manual() {
           <>
             <LiftingRestClock
               clock={restClock}
-              onAttachToNextSet={handleAttachRestFromClock}
+              exercise={clockExercise}
+              exercises={openExercises}
+              tracked={clockTracked}
+              onSelectExercise={setPickedClockExercise}
+              onSetDone={handleClockSetDone}
+              onStartSet={handleClockStartSet}
+              onUndoSet={handleClockUndoSet}
+              onLogExercise={handleClockLogExercise}
             />
 
             <Box sx={{ display: 'flex', flexDirection: 'column', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 1, overflow: 'hidden' }}>
@@ -949,6 +959,7 @@ export default function Manual() {
                 const eq = ex.equipment || getLastEquipmentForExercise(ex.name);
                 const compactEq = formatCompactEquipment(eq);
                 const isDone = !!completedExercises[ex.name];
+                const trackedSets = setTracker.get(ex.name).sets;
                 const isDragging = draggingIndex === idx;
                 const isDragTarget = draggingIndex !== null && dragOverIndex === idx && draggingIndex !== idx;
 
@@ -1054,6 +1065,11 @@ export default function Manual() {
                             <Typography variant="caption" sx={{ color: '#8a8a9a', whiteSpace: 'nowrap', flexShrink: 0 }}>
                               {compactEq}
                             </Typography>
+                            {trackedSets > 0 && (
+                              <Typography variant="caption" sx={{ color: '#00d4ff', fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0 }}>
+                                · {trackedSets} {trackedSets === 1 ? 'set' : 'sets'} done
+                              </Typography>
+                            )}
                             {lastSummary && (
                               <Typography
                                 variant="caption"
@@ -1089,6 +1105,14 @@ export default function Manual() {
 
                     <Collapse in={expandedCells[ex.name]}>
                       <Box sx={{ pl: { xs: 0.5, sm: 4.5 }, pr: 0.5, pb: 0.5, pt: 1 }}>
+                        {!isDone && ex.name !== clockExercise && (
+                          <Button
+                            fullWidth size="small" variant="outlined"
+                            onClick={(e) => { e.stopPropagation(); setPickedClockExercise(ex.name); }}
+                          >
+                            Count sets with the rest clock
+                          </Button>
+                        )}
                         {renderLiftHistory(ex.name, eq, recentE1RM_Display)}
                         <Box
                           sx={{
@@ -1338,27 +1362,28 @@ export default function Manual() {
                 onChange={e => setLogSets(e.target.value)}
               />
             </Box>
-            <Box sx={{ display: 'flex', gap: 1 }}>
-              <TextField
-                fullWidth
-                size="small"
-                type="number"
-                label="Rest before set (sec)"
-                placeholder={restClock.elapsedSec > 0 ? `Clock: ${restClock.elapsedSec}s` : 'e.g. 120'}
-                value={logRestSec}
-                onChange={e => setLogRestSec(e.target.value)}
+            <Box>
+              <FormControlLabel
+                control={<Switch checked={saveRest} onChange={e => setSaveRest(e.target.checked)} />}
+                label={
+                  logRestSec
+                    ? `Save rest (${formatClockSeconds(Number(logRestSec))} average)`
+                    : 'Save rest'
+                }
               />
-              <FormControl size="small" sx={{ minWidth: 130 }}>
-                <InputLabel>Rest Mode</InputLabel>
-                <Select
-                  value={logRestMode === 'stopwatch' ? 'stopwatch' : 'timer'}
-                  onChange={e => setLogRestMode(e.target.value as RestClockMode)}
-                  label="Rest Mode"
-                >
-                  <MenuItem value="timer">Timer</MenuItem>
-                  <MenuItem value="stopwatch">Stopwatch</MenuItem>
-                </Select>
-              </FormControl>
+              <Collapse in={saveRest}>
+                <Box sx={{ pt: 1 }}>
+                  <TextField
+                    fullWidth
+                    size="small"
+                    type="number"
+                    label="Rest between sets (sec)"
+                    placeholder="e.g. 120"
+                    value={logRestSec}
+                    onChange={e => setLogRestSec(e.target.value)}
+                  />
+                </Box>
+              </Collapse>
             </Box>
             <TextField
               fullWidth

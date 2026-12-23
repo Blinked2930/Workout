@@ -2,12 +2,9 @@ import { v } from "convex/values";
 import { action, internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { ActionCtx } from "./_generated/server";
-import {
-  hasZoneMinutes,
-  parseFitHeartRate,
-  pickPrimaryZone,
-  type ZoneMinutes,
-} from "./lib/heartRateZones";
+import { getZoneUpperBpm } from "./cardioSettings";
+import { parseFitHeartRate } from "./lib/fit";
+import { type HrSeconds, zoneFieldsFromHr } from "./lib/heartRateZones";
 
 const WAHOO_TOKEN_URL = "https://api.wahooligan.com/oauth/token";
 const WAHOO_WORKOUTS_URL = "https://api.wahooligan.com/v1/workouts";
@@ -214,16 +211,10 @@ async function importWorkout(
   const existing = await ctx.runQuery(internal.wahoo.getSessionByExternalIdInternal, { externalId });
   const avgHeartRate = toNumber(summary.heart_rate_avg);
   let maxHeartRate = toNumber(summary.heart_rate_max) ?? existing?.maxHeartRate;
-  let zones: ZoneMinutes = {
-    zone1Minutes: existing?.zone1Minutes,
-    zone2Minutes: existing?.zone2Minutes,
-    zone3Minutes: existing?.zone3Minutes,
-    zone4Minutes: existing?.zone4Minutes,
-    zone5Minutes: existing?.zone5Minutes,
-  };
+  let hrSeconds: HrSeconds | undefined = existing?.hrSeconds;
 
   // FIT files are only read once per workout, unless Wahoo tells us the workout changed.
-  const needsFit = !existing?.userEdited && (options.rereadFit || !hasZoneMinutes(zones));
+  const needsFit = !existing?.userEdited && (options.rereadFit || !hrSeconds);
   if (needsFit && avgHeartRate) {
     try {
       if (!summary.file?.url) {
@@ -232,8 +223,8 @@ async function importWorkout(
       }
       if (summary.file?.url) {
         const fit = await fetchFitHeartRate(summary.file.url);
-        if (hasZoneMinutes(fit.zones)) {
-          zones = fit.zones;
+        if (fit.hrSeconds.length > 0) {
+          hrSeconds = fit.hrSeconds;
           maxHeartRate = fit.maxHeartRate ?? maxHeartRate;
         }
       }
@@ -251,16 +242,15 @@ async function importWorkout(
     movementType: workout.name || "Other",
     duration,
     distance: distanceMeters ? Number((distanceMeters * 0.000621371).toFixed(2)) : undefined,
-    zone: pickPrimaryZone(zones, avgHeartRate),
     avgHeartRate,
     maxHeartRate,
     calories: toNumber(summary.calories_accum),
     ascentMeters: toNumber(summary.ascent_accum),
     avgSpeedMps: toNumber(summary.speed_avg),
     timestamp: Number.isFinite(startedAt) ? startedAt : (existing?.timestamp ?? Date.now()),
-    ...zones,
+    hrSeconds,
   });
-  return { imported: true, hasZones: hasZoneMinutes(zones) };
+  return { imported: true, hasZones: hrSeconds !== undefined };
 }
 
 async function runSyncWorkouts(ctx: ActionCtx): Promise<{ imported: number; withZones: number }> {
@@ -325,18 +315,13 @@ export const upsertCardioFromWahooInternal = internalMutation({
     movementType: v.string(),
     duration: v.number(),
     distance: v.optional(v.number()),
-    zone: v.string(),
     avgHeartRate: v.optional(v.number()),
     maxHeartRate: v.optional(v.number()),
     calories: v.optional(v.number()),
     ascentMeters: v.optional(v.number()),
     avgSpeedMps: v.optional(v.number()),
     timestamp: v.number(),
-    zone1Minutes: v.optional(v.number()),
-    zone2Minutes: v.optional(v.number()),
-    zone3Minutes: v.optional(v.number()),
-    zone4Minutes: v.optional(v.number()),
-    zone5Minutes: v.optional(v.number()),
+    hrSeconds: v.optional(v.array(v.object({ bpm: v.number(), seconds: v.number() }))),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db
@@ -346,21 +331,14 @@ export const upsertCardioFromWahooInternal = internalMutation({
 
     const doc = {
       ...args,
+      ...zoneFieldsFromHr(args, await getZoneUpperBpm(ctx)),
       source: "wahoo",
     };
 
     if (existing) {
       // The user corrected this session by hand, so a sync must not undo it.
       if (existing.userEdited) return existing._id;
-      // A changed FIT file can drop a zone entirely, so clear the ones that are missing.
-      await ctx.db.patch(existing._id, {
-        ...doc,
-        zone1Minutes: args.zone1Minutes,
-        zone2Minutes: args.zone2Minutes,
-        zone3Minutes: args.zone3Minutes,
-        zone4Minutes: args.zone4Minutes,
-        zone5Minutes: args.zone5Minutes,
-      });
+      await ctx.db.patch(existing._id, doc);
       return existing._id;
     }
     return await ctx.db.insert("cardioSessions", doc);

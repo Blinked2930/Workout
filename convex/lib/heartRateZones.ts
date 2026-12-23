@@ -1,77 +1,63 @@
-import { Decoder, Stream } from "@garmin/fitsdk";
+// Zone maths shared by the server and the app. Zones are split by four upper limits in bpm.
 
-export type ZoneMinutes = {
-  zone1Minutes?: number;
-  zone2Minutes?: number;
-  zone3Minutes?: number;
-  zone4Minutes?: number;
-  zone5Minutes?: number;
-};
+export type HrSeconds = { bpm: number; seconds: number }[];
 
-type HrSample = { timeMs: number; hr: number };
+/** Highest heart rate that still counts as zones 1-4. Anything above is zone 5. */
+export const DEFAULT_ZONE_UPPER_BPM = [117, 146, 159, 173];
 
 const ZONE_KEYS = [
   "zone1Minutes", "zone2Minutes", "zone3Minutes", "zone4Minutes", "zone5Minutes",
 ] as const;
 
-// Highest heart rate (bpm) that still counts as zones 1-4. Anything above is zone 5.
-const ZONE_UPPER_BPM = [117, 146, 159, 173];
+export type ZoneMinutes = { [K in (typeof ZONE_KEYS)[number]]?: number };
 
-// Devices record about once a second. A longer silence is a pause, not time in a zone.
-const MAX_SAMPLE_GAP_MS = 30_000;
-
-export function zoneNumberFromHr(hr: number): number {
-  const index = ZONE_UPPER_BPM.findIndex((upper) => hr <= upper);
+export function zoneNumberFromHr(hr: number, upperBpm: number[]): number {
+  const index = upperBpm.findIndex((upper) => hr <= upper);
   return index === -1 ? 5 : index + 1;
 }
 
-export function zoneLabelFromHr(hr?: number): string {
-  return hr && Number.isFinite(hr) ? `Zone ${zoneNumberFromHr(hr)}` : "Zone 2";
+export function zoneLabelFromHr(hr: number | undefined, upperBpm: number[]): string {
+  return hr && Number.isFinite(hr) ? `Zone ${zoneNumberFromHr(hr, upperBpm)}` : "Zone 2";
 }
 
 export function hasZoneMinutes(zones: ZoneMinutes): boolean {
   return ZONE_KEYS.some((key) => (zones[key] ?? 0) > 0);
 }
 
-/** The zone with the most time, or the average heart rate's zone when there is no split. */
-export function pickPrimaryZone(zones: ZoneMinutes, avgHr?: number): string {
-  if (!hasZoneMinutes(zones)) return zoneLabelFromHr(avgHr);
-  const minutes = ZONE_KEYS.map((key) => zones[key] ?? 0);
-  return `Zone ${minutes.indexOf(Math.max(...minutes)) + 1}`;
+/**
+ * The zone fields to store on a session. Every key is always present, so patching a session with
+ * the result also clears zones it no longer reaches.
+ */
+export function zoneFieldsFromHr(
+  session: { hrSeconds?: HrSeconds; avgHeartRate?: number },
+  upperBpm: number[],
+) {
+  const seconds = [0, 0, 0, 0, 0];
+  for (const entry of session.hrSeconds ?? []) {
+    seconds[zoneNumberFromHr(entry.bpm, upperBpm) - 1] += entry.seconds;
+  }
+  const minutes = seconds.map((s) => Math.round(s / 6) / 10 || undefined);
+  const longest = Math.max(...seconds);
+  return {
+    zone:
+      longest > 0
+        ? `Zone ${seconds.indexOf(longest) + 1}`
+        : zoneLabelFromHr(session.avgHeartRate, upperBpm),
+    zone1Minutes: minutes[0],
+    zone2Minutes: minutes[1],
+    zone3Minutes: minutes[2],
+    zone4Minutes: minutes[3],
+    zone5Minutes: minutes[4],
+  };
 }
 
-export function zoneMinutesFromSamples(samples: HrSample[]): ZoneMinutes {
-  const sorted = [...samples].sort((a, b) => a.timeMs - b.timeMs);
-  const ms = [0, 0, 0, 0, 0];
-  for (let i = 0; i < sorted.length - 1; i++) {
-    const gap = sorted[i + 1].timeMs - sorted[i].timeMs;
-    if (gap <= MAX_SAMPLE_GAP_MS) ms[zoneNumberFromHr(sorted[i].hr) - 1] += gap;
+/** Explains what is wrong with a set of limits, or returns null when they are usable. */
+export function zoneLimitsError(upperBpm: number[]): string | null {
+  if (upperBpm.length !== 4 || upperBpm.some((bpm) => !Number.isInteger(bpm) || bpm < 40 || bpm > 240)) {
+    return "Enter a whole number from 40 to 240 bpm for each zone.";
   }
-  const zones: ZoneMinutes = {};
-  ZONE_KEYS.forEach((key, i) => {
-    const minutes = Math.round(ms[i] / 6000) / 10;
-    if (minutes > 0) zones[key] = minutes;
-  });
-  return zones;
-}
-
-export function parseFitHeartRate(
-  bytes: Uint8Array,
-): { zones: ZoneMinutes; maxHeartRate?: number } {
-  const decoder = new Decoder(Stream.fromByteArray(Array.from(bytes)));
-  if (!decoder.isFIT()) throw new Error("Not a FIT file");
-
-  const { messages, errors } = decoder.read();
-  const samples: HrSample[] = [];
-  let maxHeartRate: number | undefined;
-  for (const record of messages.recordMesgs ?? []) {
-    const hr = Number(record.heartRate);
-    if (!(record.timestamp instanceof Date) || !(hr > 0)) continue;
-    samples.push({ timeMs: record.timestamp.getTime(), hr });
-    maxHeartRate = Math.max(maxHeartRate ?? 0, hr);
+  if (upperBpm.some((bpm, i) => i > 0 && bpm <= upperBpm[i - 1])) {
+    return "Each zone has to end higher than the one before it.";
   }
-  if (samples.length === 0 && errors.length > 0) {
-    throw new Error(`FIT decode failed: ${errors[0].message}`);
-  }
-  return { zones: zoneMinutesFromSamples(samples), maxHeartRate };
+  return null;
 }

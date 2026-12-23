@@ -1,7 +1,6 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { api, internal } from "./_generated/api";
-import { zoneLabelFromHr } from "./lib/heartRateZones";
 
 const http = httpRouter();
 
@@ -28,7 +27,7 @@ http.route({
         duration,
         distance: body.distance !== undefined ? parseFloat(body.distance) : undefined,
         rpe: body.rpe !== undefined ? parseFloat(body.rpe) : undefined,
-        zone: body.zone || zoneLabelFromHr(parseFloat(body.avgHeartRate)),
+        zone: body.zone || undefined,
         notes: body.notes || undefined,
         timestamp: body.timestamp ? new Date(body.timestamp).getTime() : Date.now(),
         avgHeartRate: body.avgHeartRate ? parseFloat(body.avgHeartRate) : undefined,

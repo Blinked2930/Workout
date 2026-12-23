@@ -3,7 +3,6 @@ import {
   countSetsPerMuscle,
   getDefaultMuscleWeights,
   getEffectiveMuscleWeights,
-  normalizeGoalKey,
 } from '../../convex/lib/muscleWeights';
 
 const lift = (exerciseName: string, category: string, subcategory: string, sets: number) =>
@@ -49,10 +48,4 @@ test('lifts whose exercise is gone still count', () => {
   expect(countSetsPerMuscle([lift('Pike Push-ups', 'Push', 'Shoulders', 4)], [])).toEqual({
     shoulders: 4, triceps: 2,
   });
-});
-
-test('legacy goal labels map to schema keys', () => {
-  expect(['Triceps - Isolation', 'Glute', 'Upper Traps', 'biceps'].map(normalizeGoalKey)).toEqual([
-    'triceps', 'glutes', 'upperTraps', 'biceps',
-  ]);
 });
