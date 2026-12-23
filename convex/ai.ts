@@ -3,6 +3,7 @@
 import { action } from "./_generated/server";
 import { v } from "convex/values";
 import { api } from "./_generated/api";
+import { countSetsPerMuscle, normalizeGoalKey } from "./lib/muscleWeights";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
 // --- EXPONENTIAL BACKOFF RETRY HELPER ---
@@ -47,23 +48,6 @@ const defaultGoals = [
   { muscleGroup: "Chest", lowGoal: 8, highGoal: 15 }
 ];
 
-// MAP SCHEMA TO WEEKLY GOAL STRINGS
-const SCHEMA_TO_GOAL: Record<string, string> = {
-  chest:      'Chest',
-  shoulders:  'Shoulders',
-  triceps:    'Triceps - Isolation',
-  back:       'Back',
-  upperTraps: 'Upper Traps',
-  biceps:     'Biceps - Isolation',
-  glutes:     'Glute',
-  quads:      'Quads',
-  hamstrings: 'Hamstrings',
-  calves:     'Calves',
-  forearms:   'Forearms',
-  neck:       'Neck',
-  core:       'Core',
-};
-
 const PUSH_MUSCLES = ['chest', 'shoulders', 'triceps'];
 const PULL_MUSCLES = ['back', 'upperTraps', 'biceps', 'forearms'];
 const LEG_MUSCLES = ['glutes', 'quads', 'hamstrings', 'calves'];
@@ -107,7 +91,7 @@ export const suggestWorkoutFocus = action({
       allLifts = await ctx.runQuery(api.lifts.getLifts, {});
       exercises = await ctx.runQuery(api.exercises.getExercises, { category: "" });
       try {
-        weeklyGoals = await ctx.runQuery(api.weeklyGoals.get as any, {});
+        weeklyGoals = await ctx.runQuery(api.weeklyGoals.getWeeklyGoals, {});
       } catch (e) {
         weeklyGoals = defaultGoals;
       }
@@ -116,12 +100,6 @@ export const suggestWorkoutFocus = action({
     }
     
     if (!weeklyGoals || weeklyGoals.length === 0) weeklyGoals = defaultGoals;
-
-    // Create the Fractional Weight Map just like Volume.tsx
-    const exerciseMuscleMap: Record<string, Record<string, number>> = {};
-    exercises.forEach((ex: any) => {
-      exerciseMuscleMap[ex.name.toLowerCase()] = ex.muscleWeights || {};
-    });
 
     const exercisesCSV = "Exercise Name,Category,Subcategory\n" + 
       (exercises || []).map(ex => `"${ex.name}",${ex.category},${ex.subcategory || ''}`).join("\n");
@@ -145,33 +123,17 @@ export const suggestWorkoutFocus = action({
 
     const recentLifts = (allLifts || []).filter((l: any) => l.timestamp >= mondayEpoch);
 
-    // Calculate true fractional volume for the week & yesterday
-    const muscleBreakdown: Record<string, number> = {};
-    let yesterdayPush = 0;
-    let yesterdayPull = 0;
-    let yesterdayLegs = 0;
-
-    recentLifts.forEach((l: any) => {
-      const isYesterday = formatLocalYMD(l.timestamp) === yesterdayStr;
-      const weights = exerciseMuscleMap[l.exerciseName.toLowerCase()] || {};
-      
-      Object.entries(weights).forEach(([schemaKey, w]) => {
-        const goalKey = SCHEMA_TO_GOAL[schemaKey];
-        const addedSets = l.sets * (w as number);
-        
-        if (goalKey && addedSets > 0) {
-          // Accumulate weekly total for this exact muscle
-          muscleBreakdown[goalKey] = (muscleBreakdown[goalKey] || 0) + addedSets;
-          
-          // Accumulate yesterday's modality totals
-          if (isYesterday) {
-            if (PUSH_MUSCLES.includes(schemaKey)) yesterdayPush += addedSets;
-            if (PULL_MUSCLES.includes(schemaKey)) yesterdayPull += addedSets;
-            if (LEG_MUSCLES.includes(schemaKey)) yesterdayLegs += addedSets;
-          }
-        }
-      });
-    });
+    // Same fractional set counting as the Volume page, indirect arm work included
+    const muscleBreakdown = countSetsPerMuscle(recentLifts, exercises);
+    const yesterdayBreakdown = countSetsPerMuscle(
+      recentLifts.filter((l: any) => formatLocalYMD(l.timestamp) === yesterdayStr),
+      exercises,
+    );
+    const sumSets = (muscles: string[]) =>
+      muscles.reduce((total, muscle) => total + (yesterdayBreakdown[muscle] ?? 0), 0);
+    const yesterdayPush = sumSets(PUSH_MUSCLES);
+    const yesterdayPull = sumSets(PULL_MUSCLES);
+    const yesterdayLegs = sumSets(LEG_MUSCLES);
 
     // Ban modality only if they did >= 2 sets of it yesterday
     const yesterdayModalities = new Set<string>();
@@ -182,7 +144,7 @@ export const suggestWorkoutFocus = action({
     const bannedStr = yesterdayModalities.size > 0 ? Array.from(yesterdayModalities).join(", ") : "None. User is rested.";
 
     // Generate accurate scoreboard
-    const goalsMap = new Map(weeklyGoals.map(g => [g.muscleGroup, { low: g.lowGoal, high: g.highGoal }]));
+    const goalsMap = new Map(weeklyGoals.map(g => [normalizeGoalKey(g.muscleGroup), { low: g.lowGoal, high: g.highGoal }]));
     const volumeStrings: string[] = [];
     
     for (const [muscle, goal] of goalsMap.entries()) {
@@ -211,7 +173,7 @@ export const suggestWorkoutFocus = action({
     1. VOLUME TARGETS: Analyze the Weekly Muscle Volume Scoreboard. Prioritize muscle groups that are furthest behind their weekly targets.
     2. EXERCISE SELECTION & STRUCTURE: 
        - Aim for 2-3 unique exercises per primary muscle group within the chosen modality (e.g., Push day = 2 chest, 2 shoulders, 1-2 triceps).
-       - Biceps and Triceps volume ONLY counts from strict isolation exercises. Do not prescribe compound movements to target them.
+       - The scoreboard already credits Biceps and Triceps with partial sets from compound pulling and pressing. Use isolation exercises only to close whatever arm gap remains.
     3. MOVEMENT PATTERN BALANCE: 
        - PUSH must include both Horizontal (e.g., push-ups) and Vertical (e.g., pike push-ups/overhead) patterns.
        - PULL must include both Horizontal (e.g., rows) and Vertical (e.g., pull-ups/pulldowns) patterns.
@@ -310,7 +272,7 @@ export const generateWorkout = action({
     PROGRAMMING FRAMEWORKS TO ENFORCE:
     1. EXERCISE SELECTION & STRUCTURE: 
        - Aim for 2-3 unique exercises per primary muscle group. Scale total volume to fit Time Available.
-       - Biceps/Triceps volume ONLY counts from strict isolation exercises.
+       - Compound pulling and pressing already gives Biceps/Triceps partial sets. Add isolation work only for the arm volume still needed.
     2. MOVEMENT PATTERN BALANCE: Include both Horizontal and Vertical patterns for Push/Pull, and Knee/Hip patterns for Legs.
     3. NEUROLOGICAL ORDERING: Order Main Block from most complex/heavy compound movements to least complex isolations.
     4. WARM-UP & COOLDOWN: Warm-ups = joint prep/mobility. Cooldowns = down-regulation/stretching.

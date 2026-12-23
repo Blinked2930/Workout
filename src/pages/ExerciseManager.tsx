@@ -8,6 +8,7 @@ import {
 } from '@mui/material';
 import { useQuery, useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
+import { getDefaultMuscleWeights } from '../../convex/lib/muscleWeights';
 import AddIcon from '@mui/icons-material/Add';
 import ArchiveIcon from '@mui/icons-material/Archive';
 import SearchIcon from '@mui/icons-material/Search';
@@ -53,46 +54,6 @@ const WEIGHT_LABELS: Record<number, string> = {
 type MuscleWeights = Record<string, number>;
 const emptyWeights = (): MuscleWeights =>
   Object.fromEntries(MUSCLE_GROUPS.map(m => [m.key, 0]));
-
-export function getDefaultMuscleWeights(category: string, subcategory: string): MuscleWeights {
-  const weights = emptyWeights();
-  const sub = subcategory.toLowerCase();
-
-  if (category === 'Push') {
-    if (sub === 'chest') {
-      weights.chest = 1;
-      weights.shoulders = 0.5;
-      weights.triceps = 0.5;
-    } else if (sub === 'shoulders') {
-      weights.shoulders = 1;
-      weights.triceps = 0.5;
-    } else if (sub === 'triceps') {
-      weights.triceps = 1;
-    }
-  } else if (category === 'Pull') {
-    if (sub === 'back') {
-      weights.back = 1;
-      weights.biceps = 0.5;
-    } else if (sub === 'upper traps') {
-      weights.upperTraps = 1;
-      weights.back = 0.5;
-      weights.biceps = 0.25;
-    } else if (sub === 'biceps') {
-      weights.biceps = 1;
-    }
-  } else if (category === 'Legs') {
-    if (sub === 'quads') weights.quads = 1;
-    else if (sub === 'hamstrings') { weights.hamstrings = 1; weights.glutes = 0.5; }
-    else if (sub === 'glutes') { weights.glutes = 1; weights.hamstrings = 0.5; }
-    else if (sub === 'calves') weights.calves = 1;
-  } else if (category === 'Extra') {
-    if (sub === 'forearms') weights.forearms = 1;
-    else if (sub === 'neck') weights.neck = 1;
-    else if (sub === 'core') weights.core = 1;
-  }
-
-  return weights;
-}
 
 // ── Sub-components ─────────────────────────────────────────────────────────
 function MuscleWeightRow({ muscle, value, onChange }: {
@@ -156,13 +117,13 @@ function ExerciseDialog({ exercise, open, onClose, onSave }: {
     const nextSub = sub === subcategory ? '' : sub;
     setSubcategory(nextSub);
     if (nextSub && !exercise) {
-      setWeights(getDefaultMuscleWeights(category, nextSub));
+      setWeights(getDefaultMuscleWeights(category, nextSub, name));
     }
   };
 
   const handleApplyIndirectDefaults = () => {
     if (!category || !subcategory) return;
-    const defaults = getDefaultMuscleWeights(category, subcategory);
+    const defaults = getDefaultMuscleWeights(category, subcategory, name);
     setWeights(prev => ({
       ...prev,
       triceps: Math.max(prev.triceps ?? 0, defaults.triceps ?? 0),

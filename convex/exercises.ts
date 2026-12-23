@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { getIndirectArmWeights } from "./lib/muscleWeights";
 
 export const getExercises = query({
   args: {
@@ -127,21 +128,11 @@ export const backfillIndirectArmWeights = mutation({
 
     for (const ex of all) {
       const weights: Record<string, number> = { ...((ex.muscleWeights as Record<string, number>) ?? {}) };
-      const sub = (ex.subcategory ?? '').toLowerCase();
       let changed = false;
 
-      if (ex.category === 'Push' && sub !== 'triceps') {
-        const defaultTri = sub === 'chest' || sub === 'shoulders' ? 0.5 : 0.25;
-        if ((weights.triceps ?? 0) === 0) {
-          weights.triceps = defaultTri;
-          changed = true;
-        }
-      }
-
-      if (ex.category === 'Pull' && sub !== 'biceps') {
-        const defaultBi = sub === 'back' ? 0.5 : sub === 'upper traps' ? 0.25 : 0;
-        if (defaultBi > 0 && (weights.biceps ?? 0) === 0) {
-          weights.biceps = defaultBi;
+      for (const [muscle, weight] of Object.entries(getIndirectArmWeights(ex))) {
+        if ((weights[muscle] ?? 0) === 0) {
+          weights[muscle] = weight;
           changed = true;
         }
       }

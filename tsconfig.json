@@ -22,9 +22,8 @@
     "verbatimModuleSyntax": false,
     
     /* Paths */
-    "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["./src/*"]
     },
     
     /* Type Checking */
@@ -33,6 +32,5 @@
     "allowSyntheticDefaultImports": true
   },
   "include": ["src", "src/types"],
-  "exclude": ["node_modules", "dist", "build"],
-  "references": [{ "path": "./tsconfig.node.json" }]
+  "exclude": ["node_modules", "dist", "build"]
 }

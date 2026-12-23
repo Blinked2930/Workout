@@ -63,7 +63,7 @@ export default function Settings() {
     setSyncMsg(null);
     try {
       const res = await syncWahoo({});
-      setSyncMsg(`Imported/updated ${res.imported} Wahoo workout(s).`);
+      setSyncMsg(`Imported/updated ${res.imported} Wahoo workout(s), ${res.withZones} with heart-rate zones.`);
     } catch (e: any) {
       setSyncErr(e?.message || "Sync failed.");
     } finally {

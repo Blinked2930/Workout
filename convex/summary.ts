@@ -1,5 +1,6 @@
 import { action, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { countSetsPerMuscle } from "./lib/muscleWeights";
 
 const SCHEMA_TO_GOAL: Record<string, string> = {
   chest: 'Chest', shoulders: 'Shoulders', triceps: 'Triceps',
@@ -7,20 +8,6 @@ const SCHEMA_TO_GOAL: Record<string, string> = {
   glutes: 'Glutes', quads: 'Quads', hamstrings: 'Hamstrings', calves: 'Calves',
   forearms: 'Forearms', neck: 'Neck', core: 'Core',
 };
-
-function getEffectiveWeightsForSummary(ex: any): Record<string, number> {
-  const weights: Record<string, number> = { ...(ex?.muscleWeights ?? {}) };
-  const sub = (ex?.subcategory ?? '').toLowerCase();
-
-  if (ex?.category === 'Push' && sub !== 'triceps' && (weights.triceps ?? 0) === 0) {
-    weights.triceps = sub === 'chest' || sub === 'shoulders' ? 0.5 : 0.25;
-  }
-  if (ex?.category === 'Pull' && sub !== 'biceps' && (weights.biceps ?? 0) === 0) {
-    weights.biceps = sub === 'back' ? 0.5 : sub === 'upper traps' ? 0.25 : 0;
-  }
-
-  return weights;
-}
 
 // 1. The Engine: Calculates volume from Monday and cross-references with Goals
 export const getWeeklyBreakdown = internalQuery({
@@ -39,25 +26,13 @@ export const getWeeklyBreakdown = internalQuery({
     const exercises = await ctx.db.query("exercises").collect();
     const weeklyGoals = await ctx.db.query("weeklyGoals").collect();
 
-    const exerciseMuscleMap: Record<string, Record<string, number>> = {};
-    for (const ex of exercises) {
-      exerciseMuscleMap[ex.name] = getEffectiveWeightsForSummary(ex);
-    }
-
-    const rawMuscleSetMap: Record<string, number> = {};
+    const rawMuscleSetMap = countSetsPerMuscle(lifts, exercises);
     let totalSets = 0;
     let totalVolume = 0;
 
     for (const lift of lifts) {
       totalSets += lift.sets;
       totalVolume += lift.volume || 0;
-
-      const weights = exerciseMuscleMap[lift.exerciseName] ?? {};
-      for (const [schemaKey, w] of Object.entries(weights)) {
-        if ((w as number) > 0) {
-          rawMuscleSetMap[schemaKey] = (rawMuscleSetMap[schemaKey] ?? 0) + lift.sets * (w as number);
-        }
-      }
     }
 
     const detailedBreakdown: Record<string, { sets: number, target: string, status: string }> = {};

@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { hasZoneMinutes } from "./lib/heartRateZones";
 
 export const logCardio = mutation({
   args: {
@@ -114,9 +115,31 @@ export const updateCardio = mutation({
   },
   handler: async (ctx, args) => {
     const { id, ...updates } = args;
+    const existing = await ctx.db.get(id);
+    if (!existing) throw new Error("Cardio session not found");
+
+    // A hand-picked zone or duration replaces the recorded split, which would otherwise win.
+    const replacesSplit =
+      !hasZoneMinutes(updates) &&
+      (updates.zone !== existing.zone || updates.duration !== existing.duration);
+
+    const syncedFields = [
+      "movementType", "duration", "distance", "zone", "avgHeartRate", "maxHeartRate", "timestamp",
+    ] as const;
+    const editsSyncedField =
+      existing.source === "wahoo" && syncedFields.some((f) => updates[f] !== existing[f]);
+
     await ctx.db.patch(id, {
       ...updates,
-      timestamp: updates.timestamp ?? Date.now(),
+      timestamp: updates.timestamp ?? existing.timestamp,
+      ...(replacesSplit && {
+        zone1Minutes: undefined,
+        zone2Minutes: undefined,
+        zone3Minutes: undefined,
+        zone4Minutes: undefined,
+        zone5Minutes: undefined,
+      }),
+      ...(editsSyncedField && { userEdited: true }),
     });
   },
 });
