@@ -32,10 +32,10 @@ const RAMP_STEPS = [15, 30, 45, 60];
 const NAV_HEIGHT = 76;
 
 const MODES: { value: RestClockMode; label: string; hint: string }[] = [
-  { value: "timer", label: "Timer", hint: "Counts down your rest, then buzzes." },
+  { value: "timer", label: "Timer", hint: "Counts down your rest, then dings." },
   { value: "stopwatch", label: "Stopwatch", hint: "Counts up. Rest as long as you need." },
   { value: "ramp", label: "Ramp", hint: "Each rest is longer than the last." },
-  { value: "emom", label: "EMOM", hint: "Buzzes at the start of every round." },
+  { value: "emom", label: "EMOM", hint: "Dings at the start of every round." },
 ];
 
 const COLOR = { idle: "#8a8a9a", rest: "#00d4ff", over: "#ffb800", go: "#00e096" };

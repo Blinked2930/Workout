@@ -1,5 +1,6 @@
 // src/hooks/useLiftingRestClock.ts
 import { useState, useEffect, useCallback, useRef } from "react";
+import { playDing, unlockDing } from "../utils/ding";
 
 export type RestClockMode = "timer" | "stopwatch" | "emom" | "ramp";
 
@@ -30,25 +31,10 @@ function playRestCue(doublePulse = false) {
     if (typeof navigator !== "undefined" && "vibrate" in navigator) {
       navigator.vibrate(doublePulse ? [120, 70, 120, 70, 180] : [120, 80, 120]);
     }
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const pulses = doublePulse ? [0, 0.22] : [0];
-    pulses.forEach((offset, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(idx === 1 ? 1046.5 : 880, ctx.currentTime + offset);
-      gain.gain.setValueAtTime(0.06, ctx.currentTime + offset);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + offset + 0.28);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(ctx.currentTime + offset);
-      osc.stop(ctx.currentTime + offset + 0.3);
-    });
   } catch {
-    // Ignore audio/vibration blocks on restricted mobile browsers
+    // Ignore vibration blocks on restricted mobile browsers
   }
+  void playDing(doublePulse ? 2 : 1);
 }
 
 function loadInitialState(): PersistedClockState {
@@ -101,6 +87,12 @@ export function useLiftingRestClock() {
       // Ignore storage quota issues
     }
   }, [state]);
+
+  // Any tap counts, so a clock restored after a reload can ding too.
+  useEffect(() => {
+    document.addEventListener("click", unlockDing, true);
+    return () => document.removeEventListener("click", unlockDing, true);
+  }, []);
 
   useEffect(() => {
     if (!state.running) return;
