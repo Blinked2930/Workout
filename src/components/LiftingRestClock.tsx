@@ -21,6 +21,7 @@ import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import UndoIcon from "@mui/icons-material/Undo";
 import {
   formatClockSeconds,
+  timesSets,
   INTERRUPTED_THRESHOLD_SEC,
   type RestClockMode,
   type useLiftingRestClock,
@@ -32,8 +33,8 @@ const RAMP_STEPS = [15, 30, 45, 60];
 const NAV_HEIGHT = 76;
 
 const MODES: { value: RestClockMode; label: string; hint: string }[] = [
-  { value: "timer", label: "Timer", hint: "Counts down your rest, then dings." },
-  { value: "stopwatch", label: "Stopwatch", hint: "Counts up, then dings when you start your set." },
+  { value: "timer", label: "Timer", hint: "Times each set, then counts down your rest and dings." },
+  { value: "stopwatch", label: "Stopwatch", hint: "Counts up. Rest as long as you need." },
   { value: "ramp", label: "Ramp", hint: "Each rest is longer than the last." },
   { value: "emom", label: "EMOM", hint: "Dings at the start of every round." },
 ];
@@ -119,18 +120,20 @@ export function LiftingRestClock({
   onUndoSet: () => void;
   onLogExercise: () => void;
 }) {
-  const { mode, targetSeconds, effectiveTargetSec, running, elapsedSec, remainingSec, isOvertime } = clock;
+  const { mode, inSet, targetSeconds, effectiveTargetSec, running, elapsedSec, remainingSec, isOvertime } = clock;
   const [expanded, setExpanded] = useState(false);
   const [customInput, setCustomInput] = useState("");
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
 
-  const isResting = running || elapsedSec > 0;
+  const isActive = running || elapsedSec > 0;
   const countsSets = exercise !== null && mode !== "emom";
   const nextSet = tracked.sets + 1;
   const average = averageRest(tracked);
 
+  const countsUp = mode === "stopwatch" || inSet;
+
   const display =
-    mode === "stopwatch"
+    countsUp
       ? formatClockSeconds(elapsedSec)
       : mode === "emom"
         ? formatClockSeconds(clock.emomRemainingSec)
@@ -138,9 +141,9 @@ export function LiftingRestClock({
           ? `+${formatClockSeconds(-remainingSec)}`
           : formatClockSeconds(remainingSec);
 
-  const fraction = !isResting
+  const fraction = !isActive
     ? 0
-    : mode === "stopwatch"
+    : countsUp
       ? (elapsedSec % 60) / 60
       : mode === "emom"
         ? clock.emomRemainingSec / targetSeconds
@@ -148,23 +151,25 @@ export function LiftingRestClock({
           ? 1
           : remainingSec / effectiveTargetSec;
 
-  const color = !isResting ? COLOR.idle : isOvertime ? COLOR.over : COLOR.rest;
+  const color = !isActive ? COLOR.idle : inSet ? COLOR.go : isOvertime ? COLOR.over : COLOR.rest;
 
   const status =
     mode === "emom"
-      ? isResting ? `Round ${clock.emomRound}` : "EMOM"
-      : !isResting
-        ? countsSets && tracked.sets > 0 ? `Set ${nextSet} in progress` : "Ready"
+      ? isActive ? `Round ${clock.emomRound}` : "EMOM"
+      : !isActive
+        ? countsSets && tracked.sets > 0 && !timesSets(mode) ? `Set ${nextSet} in progress` : "Ready"
         : !running
           ? "Paused"
-          : elapsedSec >= INTERRUPTED_THRESHOLD_SEC
-            ? "Long break"
-            : isOvertime
-              ? "Rest is up"
-              : countsSets && tracked.sets > 0 ? `Rest before set ${nextSet}` : "Resting";
+          : inSet
+            ? countsSets ? `Set ${nextSet} in progress` : "Set in progress"
+            : elapsedSec >= INTERRUPTED_THRESHOLD_SEC
+              ? "Long break"
+              : isOvertime
+                ? "Rest is up"
+                : countsSets && tracked.sets > 0 ? `Rest before set ${nextSet}` : "Resting";
 
   const primary = countsSets
-    ? isResting
+    ? !inSet && (isActive || timesSets(mode))
       ? { label: `Start set ${nextSet}`, onClick: onStartSet, color: COLOR.go }
       : { label: `Set ${nextSet} done`, onClick: onSetDone, color: COLOR.rest }
     : running
@@ -302,13 +307,13 @@ export function LiftingRestClock({
                 sx={{
                   fontSize: "min(20vw, 10.5vh, 5.6rem)", fontWeight: 800, lineHeight: 1,
                   letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums",
-                  color: isResting ? color : "text.primary",
+                  color: isActive ? color : "text.primary",
                 }}
               >
                 {display}
               </Typography>
               <Typography sx={{ mt: 1, fontWeight: 700, fontSize: "0.95rem" }}>{status}</Typography>
-              {mode !== "stopwatch" && isResting && (
+              {!countsUp && isActive && (
                 <Typography sx={{ color: "text.secondary", fontSize: "0.8rem", fontVariantNumeric: "tabular-nums" }}>
                   {mode === "emom"
                     ? `${formatClockSeconds(elapsedSec)} total`
@@ -318,7 +323,7 @@ export function LiftingRestClock({
             </ProgressRing>
 
             <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 1.5 }}>
-              {mode !== "stopwatch" && (
+              {!countsUp && (
                 <Button onClick={() => clock.nudgeSeconds(-15)} sx={{ color: "text.secondary" }}>−15s</Button>
               )}
               <IconButton
@@ -329,12 +334,12 @@ export function LiftingRestClock({
                 {running ? <PauseIcon /> : <PlayArrowIcon />}
               </IconButton>
               <IconButton
-                onClick={clock.reset} disabled={!isResting} aria-label="Reset clock"
+                onClick={clock.reset} disabled={!isActive} aria-label="Reset clock"
                 sx={{ bgcolor: "rgba(255,255,255,0.08)", width: 48, height: 48 }}
               >
                 <RestartAltIcon />
               </IconButton>
-              {mode !== "stopwatch" && (
+              {!countsUp && (
                 <Button onClick={() => clock.nudgeSeconds(15)} sx={{ color: "text.secondary" }}>+15s</Button>
               )}
             </Box>

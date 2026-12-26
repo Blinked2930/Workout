@@ -6,6 +6,8 @@ export type RestClockMode = "timer" | "stopwatch" | "emom" | "ramp";
 
 interface PersistedClockState {
   mode: RestClockMode;
+  /** True while the clock is timing a set rather than a rest. */
+  inSet: boolean;
   targetSeconds: number;
   rampStepSeconds: number;
   rampCount: number;
@@ -21,13 +23,17 @@ const STORAGE_KEY = "liftlog_rest_clock_v2";
 /** A rest this long is flagged as a break rather than normal recovery. */
 export const INTERRUPTED_THRESHOLD_SEC = 600;
 
+/** Modes that time each set with a stopwatch between their rest countdowns. */
+export function timesSets(mode: RestClockMode): boolean {
+  return mode === "timer" || mode === "ramp";
+}
+
 export function formatClockSeconds(totalSec: number): string {
   const sec = Math.max(0, Math.floor(totalSec));
   return `${Math.floor(sec / 60)}:${(sec % 60).toString().padStart(2, "0")}`;
 }
 
-/** Vibrates and dings: once by default, twice when `doublePulse` is set. */
-export function playRestCue(doublePulse = false) {
+function playRestCue(doublePulse = false) {
   try {
     if (typeof navigator !== "undefined" && "vibrate" in navigator) {
       navigator.vibrate(doublePulse ? [120, 70, 120, 70, 180] : [120, 80, 120]);
@@ -49,6 +55,7 @@ function loadInitialState(): PersistedClockState {
           : "timer";
       return {
         mode: validMode,
+        inSet: Boolean(parsed.inSet) && timesSets(validMode),
         targetSeconds: typeof parsed.targetSeconds === "number" ? parsed.targetSeconds : 120,
         rampStepSeconds: typeof parsed.rampStepSeconds === "number" ? parsed.rampStepSeconds : 15,
         rampCount: typeof parsed.rampCount === "number" ? parsed.rampCount : 0,
@@ -64,6 +71,7 @@ function loadInitialState(): PersistedClockState {
   }
   return {
     mode: "timer",
+    inSet: false,
     targetSeconds: 120,
     rampStepSeconds: 15,
     rampCount: 0,
@@ -116,12 +124,12 @@ export function useLiftingRestClock() {
   const emomRemainingSec = emomIntervalSec - (elapsedSec % emomIntervalSec);
 
   const remainingSec = effectiveTargetSec - elapsedSec;
-  const isOvertime =
-    (state.mode === "timer" || state.mode === "ramp") && remainingSec <= 0 && elapsedSec > 0;
+  const isCountdown = timesSets(state.mode) && !state.inSet;
+  const isOvertime = isCountdown && remainingSec <= 0 && elapsedSec > 0;
 
   useEffect(() => {
     if (
-      (state.mode === "timer" || state.mode === "ramp") &&
+      isCountdown &&
       state.running &&
       remainingSec <= 0 &&
       !beepedRef.current
@@ -130,7 +138,7 @@ export function useLiftingRestClock() {
       playRestCue(true);
       setState((prev) => ({ ...prev, completedBeeped: true }));
     }
-  }, [state.mode, state.running, remainingSec]);
+  }, [isCountdown, state.running, remainingSec]);
 
   useEffect(() => {
     if (state.mode === "emom" && state.running && elapsedSec > 0 && emomRound > Math.max(1, emomRoundRef.current)) {
@@ -155,6 +163,7 @@ export function useLiftingRestClock() {
     setNowMs(t);
     setState((prev) => ({
       ...prev,
+      inSet: false,
       running: true,
       startedAtMs: t,
       accumulatedMs: 0,
@@ -162,6 +171,26 @@ export function useLiftingRestClock() {
       lastEmomRound: 0,
       rampCount: earlierRests,
     }));
+  }, []);
+
+  /** Ends the rest. Modes that time sets then count up from zero; the others stop. */
+  const startSet = useCallback(() => {
+    const t = Date.now();
+    beepedRef.current = false;
+    emomRoundRef.current = 0;
+    setNowMs(t);
+    setState((prev) => {
+      const inSet = timesSets(prev.mode);
+      return {
+        ...prev,
+        inSet,
+        running: inSet,
+        startedAtMs: inSet ? t : null,
+        accumulatedMs: 0,
+        completedBeeped: false,
+        lastEmomRound: 0,
+      };
+    });
   }, []);
 
   const pause = useCallback(() => {
@@ -184,6 +213,7 @@ export function useLiftingRestClock() {
     setNowMs(Date.now());
     setState((prev) => ({
       ...prev,
+      inSet: false,
       running: false,
       startedAtMs: null,
       accumulatedMs: 0,
@@ -201,7 +231,10 @@ export function useLiftingRestClock() {
     }));
   }, []);
 
-  /** Keeps the current rest running, except that EMOM rounds always start from zero. */
+  /**
+   * Keeps the current rest or set running, except that EMOM rounds always start from
+   * zero and a set stops when the new mode doesn't time sets.
+   */
   const setMode = useCallback((mode: RestClockMode) => {
     beepedRef.current = false;
     emomRoundRef.current = 0;
@@ -210,7 +243,8 @@ export function useLiftingRestClock() {
       mode,
       completedBeeped: false,
       lastEmomRound: 0,
-      ...((mode === "emom" || prev.mode === "emom") && {
+      ...((mode === "emom" || prev.mode === "emom" || (prev.inSet && !timesSets(mode))) && {
+        inSet: false,
         running: false,
         startedAtMs: null,
         accumulatedMs: 0,
@@ -238,6 +272,7 @@ export function useLiftingRestClock() {
 
   return {
     mode: state.mode,
+    inSet: state.inSet,
     targetSeconds: state.targetSeconds,
     effectiveTargetSec,
     rampStepSeconds: state.rampStepSeconds,
@@ -249,6 +284,7 @@ export function useLiftingRestClock() {
     isOvertime,
     start,
     startRest,
+    startSet,
     pause,
     reset,
     nudgeSeconds,
