@@ -33,7 +33,7 @@ const NAV_HEIGHT = 76;
 
 const MODES: { value: RestClockMode; label: string; hint: string }[] = [
   { value: "timer", label: "Timer", hint: "Counts down your rest, then dings." },
-  { value: "stopwatch", label: "Stopwatch", hint: "Counts up. Rest as long as you need." },
+  { value: "stopwatch", label: "Stopwatch", hint: "Counts up, then dings when you start your set." },
   { value: "ramp", label: "Ramp", hint: "Each rest is longer than the last." },
   { value: "emom", label: "EMOM", hint: "Dings at the start of every round." },
 ];

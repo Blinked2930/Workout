@@ -26,7 +26,8 @@ export function formatClockSeconds(totalSec: number): string {
   return `${Math.floor(sec / 60)}:${(sec % 60).toString().padStart(2, "0")}`;
 }
 
-function playRestCue(doublePulse = false) {
+/** Vibrates and dings: once by default, twice when `doublePulse` is set. */
+export function playRestCue(doublePulse = false) {
   try {
     if (typeof navigator !== "undefined" && "vibrate" in navigator) {
       navigator.vibrate(doublePulse ? [120, 70, 120, 70, 180] : [120, 80, 120]);

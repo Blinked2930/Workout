@@ -24,6 +24,7 @@ import { useNavigate } from 'react-router-dom';
 import { LiftingRestClock } from '../components/LiftingRestClock';
 import {
   formatClockSeconds,
+  playRestCue,
   INTERRUPTED_THRESHOLD_SEC,
   useLiftingRestClock,
 } from '../hooks/useLiftingRestClock';
@@ -492,6 +493,8 @@ export default function Manual() {
   const handleClockStartSet = () => {
     if (!clockExercise) return;
     const rested = restClock.elapsedSec;
+    // The other modes ding on their own when the rest is up.
+    if (restClock.mode === 'stopwatch') playRestCue();
     setTracker.update(clockExercise, tracked => finishRest(tracked, rested));
     restClock.reset();
   };
