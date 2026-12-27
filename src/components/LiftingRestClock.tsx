@@ -120,7 +120,7 @@ export function LiftingRestClock({
   onUndoSet: () => void;
   onLogExercise: () => void;
 }) {
-  const { mode, inSet, targetSeconds, effectiveTargetSec, running, elapsedSec, remainingSec, isOvertime } = clock;
+  const { mode, inSet, lastSetSec, targetSeconds, effectiveTargetSec, running, elapsedSec, remainingSec, isOvertime } = clock;
   const [expanded, setExpanded] = useState(false);
   const [customInput, setCustomInput] = useState("");
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
@@ -167,6 +167,8 @@ export function LiftingRestClock({
               : isOvertime
                 ? "Rest is up"
                 : countsSets && tracked.sets > 0 ? `Rest before set ${nextSet}` : "Resting";
+
+  const lastSet = lastSetSec !== null ? `Last set ${formatClockSeconds(lastSetSec)}` : null;
 
   const primary = countsSets
     ? !inSet && (isActive || timesSets(mode))
@@ -226,7 +228,9 @@ export function LiftingRestClock({
               <Typography noWrap sx={{ fontWeight: 700, fontSize: "0.88rem", lineHeight: 1.3 }}>
                 {exercise ?? "Rest clock"}
               </Typography>
-              <Typography noWrap sx={{ color: "text.secondary", fontSize: "0.75rem" }}>{status}</Typography>
+              <Typography noWrap sx={{ color: "text.secondary", fontSize: "0.75rem" }}>
+                {lastSet ? `${lastSet} · ${status}` : status}
+              </Typography>
             </Box>
           </ButtonBase>
           <Button variant="contained" onClick={primary.onClick} sx={{ ...primarySx, px: 2, py: 1, fontSize: "0.88rem", flexShrink: 0 }}>
@@ -318,6 +322,11 @@ export function LiftingRestClock({
                   {mode === "emom"
                     ? `${formatClockSeconds(elapsedSec)} total`
                     : `of ${formatClockSeconds(effectiveTargetSec)}`}
+                </Typography>
+              )}
+              {lastSet && (
+                <Typography sx={{ mt: 0.5, color: COLOR.go, fontWeight: 700, fontSize: "0.9rem", fontVariantNumeric: "tabular-nums" }}>
+                  {lastSet}
                 </Typography>
               )}
             </ProgressRing>

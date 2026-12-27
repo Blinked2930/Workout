@@ -8,6 +8,8 @@ interface PersistedClockState {
   mode: RestClockMode;
   /** True while the clock is timing a set rather than a rest. */
   inSet: boolean;
+  /** How long the set before the current rest took, or null if it wasn't timed. */
+  lastSetSec: number | null;
   targetSeconds: number;
   rampStepSeconds: number;
   rampCount: number;
@@ -56,6 +58,7 @@ function loadInitialState(): PersistedClockState {
       return {
         mode: validMode,
         inSet: Boolean(parsed.inSet) && timesSets(validMode),
+        lastSetSec: typeof parsed.lastSetSec === "number" ? parsed.lastSetSec : null,
         targetSeconds: typeof parsed.targetSeconds === "number" ? parsed.targetSeconds : 120,
         rampStepSeconds: typeof parsed.rampStepSeconds === "number" ? parsed.rampStepSeconds : 15,
         rampCount: typeof parsed.rampCount === "number" ? parsed.rampCount : 0,
@@ -72,6 +75,7 @@ function loadInitialState(): PersistedClockState {
   return {
     mode: "timer",
     inSet: false,
+    lastSetSec: null,
     targetSeconds: 120,
     rampStepSeconds: 15,
     rampCount: 0,
@@ -164,6 +168,9 @@ export function useLiftingRestClock() {
     setState((prev) => ({
       ...prev,
       inSet: false,
+      lastSetSec: prev.inSet
+        ? Math.floor((prev.accumulatedMs + (prev.startedAtMs ? Math.max(0, t - prev.startedAtMs) : 0)) / 1000)
+        : null,
       running: true,
       startedAtMs: t,
       accumulatedMs: 0,
@@ -184,6 +191,7 @@ export function useLiftingRestClock() {
       return {
         ...prev,
         inSet,
+        lastSetSec: null,
         running: inSet,
         startedAtMs: inSet ? t : null,
         accumulatedMs: 0,
@@ -214,6 +222,7 @@ export function useLiftingRestClock() {
     setState((prev) => ({
       ...prev,
       inSet: false,
+      lastSetSec: null,
       running: false,
       startedAtMs: null,
       accumulatedMs: 0,
@@ -245,6 +254,7 @@ export function useLiftingRestClock() {
       lastEmomRound: 0,
       ...((mode === "emom" || prev.mode === "emom" || (prev.inSet && !timesSets(mode))) && {
         inSet: false,
+        lastSetSec: null,
         running: false,
         startedAtMs: null,
         accumulatedMs: 0,
@@ -273,6 +283,7 @@ export function useLiftingRestClock() {
   return {
     mode: state.mode,
     inSet: state.inSet,
+    lastSetSec: state.lastSetSec,
     targetSeconds: state.targetSeconds,
     effectiveTargetSec,
     rampStepSeconds: state.rampStepSeconds,
