@@ -464,7 +464,9 @@ export default function Manual() {
     setLogWeight('');
     setLogReps('');
     // Sets counted with the rest clock are filled in. Rest is offered, but only saved if asked for.
-    const tracked = setTracker.get(exerciseName);
+    // Logging in the middle of a timed set finishes that set, so it counts too.
+    const counted = setTracker.get(exerciseName);
+    const tracked = restClock.inSet && exerciseName === clockExercise ? finishSet(counted) : counted;
     setLogSets(tracked.sets > 0 ? String(tracked.sets) : '');
     setLogRestSec(String(averageRest(tracked) ?? ''));
     setSaveRest(false);
@@ -499,6 +501,12 @@ export default function Manual() {
   const handleClockUndoSet = () => {
     if (!clockExercise) return;
     setTracker.update(clockExercise, undoSet);
+    restClock.reset();
+  };
+
+  const handleClockResetExercise = () => {
+    if (!clockExercise) return;
+    setTracker.clear(clockExercise);
     restClock.reset();
   };
 
@@ -932,6 +940,7 @@ export default function Manual() {
               onSetDone={handleClockSetDone}
               onStartSet={handleClockStartSet}
               onUndoSet={handleClockUndoSet}
+              onResetExercise={handleClockResetExercise}
               onLogExercise={handleClockLogExercise}
             />
 

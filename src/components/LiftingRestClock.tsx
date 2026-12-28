@@ -5,6 +5,9 @@ import {
   Button,
   ButtonBase,
   Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   IconButton,
   Menu,
   MenuItem,
@@ -107,6 +110,7 @@ export function LiftingRestClock({
   onSetDone,
   onStartSet,
   onUndoSet,
+  onResetExercise,
   onLogExercise,
 }: {
   clock: ReturnType<typeof useLiftingRestClock>;
@@ -118,11 +122,14 @@ export function LiftingRestClock({
   onSetDone: () => void;
   onStartSet: () => void;
   onUndoSet: () => void;
+  /** Clears every counted set and rest for the exercise, and stops the clock. */
+  onResetExercise: () => void;
   onLogExercise: () => void;
 }) {
   const { mode, inSet, lastSetSec, targetSeconds, effectiveTargetSec, running, elapsedSec, remainingSec, isOvertime } = clock;
   const [expanded, setExpanded] = useState(false);
   const [customInput, setCustomInput] = useState("");
+  const [confirmingReset, setConfirmingReset] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
 
   const isActive = running || elapsedSec > 0;
@@ -384,8 +391,8 @@ export function LiftingRestClock({
           </Box>
 
           {countsSets && tracked.sets > 0 && (
-            <Box sx={{ display: "flex", alignItems: "center", gap: 1, minHeight: 40 }}>
-              <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Box>
+              <Box>
                 <Typography sx={{ fontWeight: 700, fontSize: "0.9rem" }}>
                   {tracked.sets} {tracked.sets === 1 ? "set" : "sets"} done
                   {average !== undefined && ` · ${formatClockSeconds(average)} average rest`}
@@ -396,9 +403,14 @@ export function LiftingRestClock({
                   </Typography>
                 )}
               </Box>
-              <Button size="small" startIcon={<UndoIcon />} onClick={onUndoSet} sx={{ color: "text.secondary", fontSize: "0.82rem", flexShrink: 0 }}>
-                Undo set
-              </Button>
+              <Box sx={{ display: "flex", justifyContent: "space-between", mx: -1 }}>
+                <Button size="small" startIcon={<UndoIcon />} onClick={onUndoSet} sx={{ color: "text.secondary", fontSize: "0.82rem" }}>
+                  Undo set
+                </Button>
+                <Button size="small" startIcon={<RestartAltIcon />} onClick={() => setConfirmingReset(true)} sx={{ color: "text.secondary", fontSize: "0.82rem" }}>
+                  Reset exercise
+                </Button>
+              </Box>
             </Box>
           )}
 
@@ -417,6 +429,21 @@ export function LiftingRestClock({
             )}
           </Box>
         </Box>
+      </Dialog>
+
+      <Dialog open={confirmingReset} onClose={() => setConfirmingReset(false)} maxWidth="xs">
+        <DialogTitle sx={{ fontWeight: 800 }}>Reset {exercise}?</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ color: "text.secondary", fontSize: "0.9rem" }}>
+            This clears its counted sets and rest times, and starts again from set 1.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setConfirmingReset(false)}>Cancel</Button>
+          <Button color="error" variant="contained" onClick={() => { onResetExercise(); setConfirmingReset(false); }}>
+            Reset
+          </Button>
+        </DialogActions>
       </Dialog>
     </>
   );
